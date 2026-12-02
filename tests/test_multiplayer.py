@@ -98,6 +98,34 @@ class MultiplayerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_coalition(p, proof, {1}, {1})
 
+    def test_native_duplicate_pulses_under_all_board_symmetries(self):
+        from opening_search import transforms
+
+        cells = [
+            (10, 2, 3), (11, 2, 2), (12, 4, 3), (13, 3, 3),
+            (17, 2, 3), (18, 3, 3), (19, 4, 2), (20, 4, 3),
+            (24, 1, 3), (47, 2, 1),
+        ]
+        exe = Path("native/multiplayer")
+        if not exe.exists():
+            self.skipTest("Build native/multiplayer")
+        for mapping in transforms(7):
+            board = [0] * 49
+            for index, player, pieces in cells:
+                board[mapping[index]] = cell(player, pieces)
+            start = MultiPosition(7, 4, tuple(board), 1, 4)
+            expected = start.play(mapping[24])
+            self.assertEqual(expected.board[mapping[25]], cell(1, 2))
+            self.assertEqual(expected.present(), {1, 2})
+            output = subprocess.check_output(
+                [str(exe), "5", "10", "10000", "1", "1", "children"],
+                input=start.wire(),
+                text=True,
+            )
+            move, turn, placed, winner, *values = map(int, output.split())
+            self.assertEqual((move, turn, placed, winner), (mapping[24], 2, 4, 0))
+            self.assertEqual(values, list(map(int, expected.wire().split()[4:])))
+
 
 class DepthFirstSearchTests(unittest.TestCase):
     def test_small_boards_against_exhaustive_game_tree(self):

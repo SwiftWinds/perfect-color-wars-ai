@@ -149,3 +149,9 @@ python3 multiplayer.py --players 4 --target 4 --method retained --seed-endgames 
 The transfer preserves the cyclic order of surviving players and never removes a live player. Before starting the native search, Python checks the original strategy ranks and replays every transferred strategy edge in the destination game. The current published proofs supply 843 checked three-player endgames and 2,052 four-player endgames. Completed search certificates are still independently replayed from the requested starting position
 
 These reusable endgames improve the search tools; they do not resolve either remaining starting-position question
+
+### Exact chain reaction reduction
+
+All explosions in a wave occupy one checkerboard parity, and all affected neighbors occupy the other. Sources therefore cannot change another source's count during the same wave. If a neighbor starts with `c` pieces and receives `k` increments, the next wave contains `max(0, k - max(0, 3 - c))` copies of that neighbor. The native solver stores the multiplicity and clears each source once. This preserves both the duplicate pulses and the board after each wave, including the point where the game tests for a winner
+
+This also gives the reason rotations and reflections preserve the reaction. The search keeps the same canonical keys and chooses their orientation by comparing cells until the first difference, then packs only that orientation

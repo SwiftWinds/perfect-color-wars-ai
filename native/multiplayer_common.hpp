@@ -70,56 +70,76 @@ std::vector<int> moves(const State &s) {
       m.push_back(i);
   return m;
 }
+
 State play(State s, int m) {
   if (s.placed < N) {
     s.b[m] = (s.turn - 1) * 3 + 3;
     s.placed++;
+  } else if (count(s.b[m]) != 3) {
+    ++s.b[m];
   } else {
-    std::array<int, 81> o{}, v{};
-    for (int i = 0; i < C; i++) {
-      o[i] = owner(s.b[i]);
-      v[i] = count(s.b[i]);
+    std::array<int, 81> counts{}, colors{};
+    std::array<uint64_t, 81> pulses{}, incoming{};
+    for (int i = 0; i < C; ++i) {
+      counts[i] = count(s.b[i]);
+      colors[i] = owner(s.b[i]);
     }
-    ++v[m];
-    std::vector<int> wave;
-    if (v[m] >= 4)
-      wave.push_back(m);
-    unsigned pulses = 0;
-    while (!wave.empty()) {
-      std::vector<int> next;
-      for (int i : wave) {
+    counts[m] = 4;
+    pulses[m] = 1;
+    std::array<int, 81> wave{}, following{}, touched{};
+    wave[0] = m;
+    int wave_size = 1;
+    unsigned waves = 0;
+    while (wave_size) {
+      int touched_count = 0, following_count = 0;
+      // A wave occupies only one checkerboard parity. Its sources do not touch
+      // each other, so the order of pulses cannot affect the result.
+      for (int index = 0; index < wave_size; ++index) {
+        int i = wave[index];
         for (int j : adj[i]) {
-          o[j] = s.turn;
-          ++v[j];
-          if (v[j] >= 4)
-            next.push_back(j);
+          if (!incoming[j])
+            touched[touched_count++] = j;
+          if (incoming[j] > UINT64_MAX - pulses[i])
+            throw Timeout{};
+          incoming[j] += pulses[i];
         }
-        o[i] = v[i] = 0;
-        if ((++pulses & 1023) == 0 && Clock::now() >= deadline)
-          throw Timeout{};
+        counts[i] = colors[i] = 0;
+        pulses[i] = 0;
+      }
+      for (int index = 0; index < touched_count; ++index) {
+        int j = touched[index];
+        uint64_t increment = incoming[j];
+        incoming[j] = 0;
+        uint64_t until_three = counts[j] < 3 ? 3 - counts[j] : 0;
+        if (increment > until_three) {
+          following[following_count++] = j;
+          pulses[j] = increment - until_three;
+        }
+        // Values beyond 3 are interchangeable until this cell is cleared.
+        counts[j] = increment > until_three ? 4 : counts[j] + int(increment);
+        colors[j] = s.turn;
       }
       unsigned alive = 0;
-      for (int i = 0; i < C; i++)
-        if (v[i])
-          alive |= 1 << (o[i] - 1);
+      for (int i = 0; i < C; ++i)
+        if (counts[i]) alive |= 1 << (colors[i] - 1);
       if (alive && !(alive & (alive - 1))) {
         s.winner = s.turn;
         s.b.fill(0);
         break;
       }
-      wave = std::move(next);
+      std::copy_n(following.begin(), following_count, wave.begin());
+      wave_size = following_count;
+      if ((++waves & 31) == 0 && Clock::now() >= deadline)
+        throw Timeout{};
     }
     if (!s.winner)
-      for (int i = 0; i < C; i++) {
-        if (v[i] > 3)
-          throw std::logic_error("unstable result");
-        s.b[i] = v[i] ? (o[i] - 1) * 3 + v[i] : 0;
-      }
+      for (int i = 0; i < C; ++i)
+        s.b[i] = counts[i] ? (colors[i] - 1) * 3 + counts[i] : 0;
   }
   s.turn = s.turn % N + 1;
   if (s.placed == N && !s.winner) {
     unsigned present = 0;
-    for (int i = 0; i < C; i++)
+    for (int i = 0; i < C; ++i)
       if (s.b[i])
         present |= 1 << (owner(s.b[i]) - 1);
     while (!(present & (1 << (s.turn - 1))))
@@ -148,21 +168,27 @@ struct Canon {
   State s;
   int symmetry;
 };
+
 Canon canonical(const State &s, int depth) {
-  Canon best{};
-  bool first = true;
-  for (int t = 0; t < 8; t++) {
-    State out = s;
-    Key k;
-    k.meta = depth | (s.turn << 10) | (s.placed << 14);
-    for (int i = 0; i < C; i++)
-      out.b[SYM[t][i]] = s.b[i];
-    for (int i = 0; i < C; i++)
-      k.x[i / 16] |= uint64_t(out.b[i]) << (4 * (15 - i % 16));
-    if (first || k.x < best.key.x) {
-      best = {k, out, t};
-      first = false;
+  int best = 0;
+  for (int t = 1; t < 8; ++t) {
+    const auto &candidate = SYM[INV[t]];
+    const auto &previous = SYM[INV[best]];
+    for (int i = 0; i < C; ++i) {
+      auto a = s.b[candidate[i]], b = s.b[previous[i]];
+      if (a != b) {
+        if (a < b) best = t;
+        break;
+      }
     }
   }
-  return best;
+  Canon result{{}, s, best};
+  result.key.meta = depth | (s.turn << 10) | (s.placed << 14);
+  const auto &source = SYM[INV[best]];
+  for (int i = 0; i < C; ++i) {
+    auto v = s.b[source[i]];
+    result.s.b[i] = v;
+    result.key.x[i / 16] |= uint64_t(v) << (4 * (15 - i % 16));
+  }
+  return result;
 }
