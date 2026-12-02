@@ -10,8 +10,6 @@ Play at **[colorwars.mateowang.dev](https://colorwars.mateowang.dev)**
 
 The website lives in `web/` and uses the verified strategy in `proofs/book.json`. No AI API or backend is required. The browser handles the game and animation locally
 
-The optional sound effects in `web/audio/` come from the Color Wars minigame in Android version 3.5.1, build 2590. The app assigns `Medal` to placement, `Biliardo_1` to upgrades, `Biliardo_2` to bursts, and `Bolla2` to captures
-
 For the terminal game, use Python 3.10 or newer:
 
 ```sh

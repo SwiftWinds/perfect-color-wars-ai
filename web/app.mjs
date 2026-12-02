@@ -3,8 +3,7 @@ import { initial, winner, legal, play, aiMove, adjacent } from './game.mjs';
 const $ = id => document.getElementById(id);
 let state = initial(), history = [], book, busy = true, generation = 0, lastMove = -1;
 const storage = { get(key) { try { return localStorage.getItem(key); } catch { return null; } }, set(key, value) { try { localStorage.setItem(key, value); } catch {} }, remove(key) { try { localStorage.removeItem(key); } catch {} } };
-let sound = storage.get('colorwars-sound') === 'true', audio;
-const effects = new Map();
+let sound = storage.get('colorwars-sound') !== 'false', audio;
 let roundId = crypto.randomUUID(), records = readRecords(storage.get('colorwars-records'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const animations = new Set();
@@ -22,34 +21,15 @@ for (let i = 0; i < 25; i++) {
   for (let dot = 0; dot < 4; dot++) orb.append(document.createElement('i'));
   button.append(orb); board.append(button);
 }
-function loadEffect(name) {
-  if (!effects.has(name)) {
-    effects.set(name, fetch(new URL(`./audio/${name}.wav`, import.meta.url))
-      .then(response => {
-        if (!response.ok) throw new Error(`Could not load ${name} sound`);
-        return response.arrayBuffer();
-      })
-      .then(data => audio.decodeAudioData(data))
-      .catch(error => {
-        effects.delete(name);
-        throw error;
-      }));
-  }
-  return effects.get(name);
-}
-async function playEffect(name) {
+function tone(burst = false) {
   if (!sound) return;
-  const token = generation;
   try {
     audio ??= new AudioContext();
-    // Resume synchronously from the tap so AI sounds can play afterward.
-    const ready = audio.state !== 'running' ? audio.resume() : undefined;
-    const [buffer] = await Promise.all([loadEffect(name), ready]);
-    if (!sound || token !== generation) return;
-    const source = audio.createBufferSource();
-    source.buffer = buffer;
-    source.connect(audio.destination);
-    source.start();
+    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    oscillator.type = 'sine'; oscillator.frequency.setValueAtTime(burst ? 260 : 460, audio.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(burst ? 520 : 320, audio.currentTime + .1);
+    gain.gain.setValueAtTime(.035, audio.currentTime); gain.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .12);
+    oscillator.connect(gain).connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + .13);
   } catch { /* Audio is optional; the game remains playable */ }
 }
 function draw(cells = state.board) {
@@ -91,17 +71,14 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function animate(move, token) {
   if (token !== generation) return false;
   const result = play(state, move), sign = state.ply % 2 ? -1 : 1;
-  lastMove = move;
-  playEffect(state.ply < 2 ? 'place' : 'upgrade');
+  lastMove = move; tone();
   const added = [...state.board];
   added[move] = state.ply < 2 ? sign * 3 : added[move] + sign;
   draw(added);
   const tapped = board.children[move].firstElementChild;
   await motion(tapped, [{ transform: 'scale(1)' }, { transform: 'scale(1.13)', offset: .4 }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
-  let previousCells = added;
   for (const frame of result.frames) {
     if (token !== generation) return false;
-    playEffect('burst');
     const flights = [], moves = [];
     for (const source of [...new Set(frame.burst)]) {
       const from = board.children[source];
@@ -126,9 +103,7 @@ async function animate(move, token) {
     if (token !== generation) return false;
     // Clear the temporary burst transforms before showing the exact engine result.
     for (const source of new Set(frame.burst)) board.children[source].firstElementChild.getAnimations().forEach(a => a.cancel());
-    draw(frame.board);
-    if (frame.board.some((value, i) => value * sign > 0 && previousCells[i] * sign < 0)) playEffect('capture');
-    previousCells = frame.board;
+    draw(frame.board); tone(true);
     if (!reducedMotion.matches) await pause(35);
   }
   if (token !== generation) return false;
@@ -185,7 +160,7 @@ $('undo').addEventListener('click', () => {
   for (const move of history) state = play(state, move).state;
   lastMove = history.at(-1) ?? -1; saveGame(); render();
 });
-$('sound').addEventListener('click', () => { sound = !sound; storage.set('colorwars-sound', String(sound)); playEffect('upgrade'); render(); });
+$('sound').addEventListener('click', () => { sound = !sound; storage.set('colorwars-sound', String(sound)); tone(); render(); });
 $('help').addEventListener('click', () => $('instructions').showModal());
 render();
 try {
