@@ -9,15 +9,31 @@
 </head>
 <body>
 <main id="shell" class="game-shell" aria-label="Color Wars against a perfect AI">
-  <div class="score blue-score" aria-label="Your blue territory"><strong id="blue-score">0</strong></div>
-  <div class="score red-score" aria-label="AI red territory"><strong id="red-score">0</strong></div>
+  <div class="scores">
+    <div class="score blue-score"><span>You</span><strong id="blue-score">0</strong></div>
+    <div class="score red-score"><span>AI</span><strong id="red-score">0</strong></div>
+  </div>
   <div class="board-wrap"><div id="board" class="board" role="group" aria-label="Color Wars board"></div><div id="flights" aria-hidden="true"></div></div>
-  <div class="turn-caption" aria-live="polite"><span id="eyebrow">YOUR TURN</span><h1 id="headline">Pick your starting square</h1><p id="hint">You are blue</p></div>
-  <div id="turn-count" class="turn-count">TURN 1</div>
-  <div id="status" class="sr-only" aria-live="polite"></div>
-  <button id="menu" class="menu-button" aria-label="Open game menu"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m8 8 16 16M24 8 8 24"/></svg></button>
-  <dialog id="instructions"><button class="close" aria-label="Close menu">×</button><h2>Color Wars</h2><p>You are blue. The perfect AI is red.</p><div class="menu-actions"><button id="resume">Resume</button><button id="undo" disabled>Undo your last turn</button><button id="restart">New game</button><button id="sound" aria-pressed="false"><span>Sound off</span></button></div><details><summary>How to play</summary><p>Start on any empty square with three dots. Then tap a blue circle to add a dot. Four dots burst into neighboring squares, capturing them and setting off chain reactions. Capture every red circle to win.</p><p>The AI plays second using a verified winning strategy covering every legal response. See how long you can survive.</p></details><a href="https://github.com/SwiftWinds/perfect-color-wars-ai" target="_blank" rel="noopener">Source code and proof</a></dialog>
-<dialog id="results" class="results"><button id="close-results" class="close" aria-label="Close results">×</button><div id="record-badge" class="record-badge">ROUND COMPLETE</div><h2>You lasted</h2><div class="survival"><strong id="survival-turns">0</strong><span>turns</span></div><p id="record-message"></p><h3>Your personal leaderboard</h3><ol id="leaderboard"></ol><p class="device-note">Saved on this browser</p><button id="play-again" class="play-again">Try again</button></dialog>
+  <div class="turn-caption" aria-live="polite">
+    <div id="turn-count" class="turn-count">TURN 1</div>
+    <h1 id="headline">Pick your starting square</h1>
+    <p id="hint">Start with three dots</p>
+  </div>
+  <div class="game-controls" role="group" aria-label="Game controls">
+    <button id="undo" disabled>Undo</button>
+    <button id="restart">New game</button>
+    <button id="sound" aria-pressed="false"><span>Sound off</span></button>
+    <button id="help">How to play</button>
+  </div>
+  <dialog id="instructions" aria-labelledby="help-title">
+    <h2 id="help-title">How to play</h2>
+    <p>You are blue. The AI is red.</p>
+    <p>Start on any empty square with three dots. Then tap a blue circle to add a dot. Four dots burst into neighboring squares, capturing them and setting off chain reactions. Capture every red circle to win.</p>
+    <p>The AI plays second using a verified winning strategy. See how long you can survive.</p>
+    <a href="https://github.com/SwiftWinds/perfect-color-wars-ai" target="_blank" rel="noopener">Source code and proof</a>
+    <form method="dialog"><button class="play-again">Back to game</button></form>
+  </dialog>
+  <dialog id="results" class="results"><button id="close-results" class="close" aria-label="Close results">×</button><div id="record-badge" class="record-badge">ROUND COMPLETE</div><h2>You lasted</h2><div class="survival"><strong id="survival-turns">0</strong><span>turns</span></div><p id="record-message"></p><h3>Your personal leaderboard</h3><ol id="leaderboard"></ol><p class="device-note">Saved on this browser</p><button id="play-again" class="play-again">Try again</button></dialog>
 </main>
 <script type="module" src="app.mjs"></script>
 </body></html>
