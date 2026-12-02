@@ -259,6 +259,16 @@ class DepthFirstSearchTests(unittest.TestCase):
 
 
 class RationalOutcomeTests(unittest.TestCase):
+    def test_player_1_cannot_force_a_rival_to_win_from_empty_board(self):
+        from verify_multiplayer import verify_first_player_winner_control
+
+        for players, cases in ((3, 98), (4, 147)):
+            with self.subTest(players=players):
+                self.assertEqual(
+                    verify_first_player_winner_control(players),
+                    {"forced_rival_winners": [], "checked_opening_and_rival_pairs": cases},
+                )
+
     def test_opening_elimination_certificate_covers_all_pairs(self):
         from verify_multiplayer import verify_second_player_openings
 

@@ -11,6 +11,8 @@ Both modes use the observed 7×7 board, initial threes, ordered explosion waves 
 
 Each denial also proves there is a subgame-perfect equilibrium in which somebody else wins, assuming players prefer their own win and are indifferent among all other outcomes. So if anybody wins in every equilibrium, it can only be player 3 in the three-player game or player 4 in the four-player game. Whether either does remains unresolved
 
+Player 1 also cannot guarantee that a particular rival wins against arbitrary play. Whatever square player 1 chooses, the other players can reserve a neighboring square for that rival. The rival places there and is eliminated when player 1 makes their only legal first burst. The verifier checks all 98 opening-square and rival pairs in three-player mode and all 147 in four-player mode. Whether player 1 can select among equilibrium winners by choosing an opening square remains open
+
 The implication uses the finite rank of the checked coalition strategy. For each subgame reached by the strategy, choose equilibrium continuations by induction on that rank. Outside the coalition, every move admits a coalition-winning continuation. Inside the coalition, start with its certified move and switch to an alternative only if its continuation wins for the mover, who is also in the coalition. Fill the other subgames with any equilibrium. Such equilibria exist by [Brihaye et al., Theorem 2.1](https://lmcs.episciences.org/790/pdf), since preferring a faster own win refines the win-only preference. The resulting equilibrium winner belongs to the coalition, though the proof does not identify that winner
 
 The three-player denial proofs contain 4,553 and 8,422 checked nodes. The four-player proofs contain 5,194, 3,338 and 4,825 checked nodes

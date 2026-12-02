@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from multiplayer import MultiPosition, verify_coalition
+from multiplayer import MultiPosition, neighbors, verify_coalition
 from opening_search import transforms
 from rational import verify
 
@@ -35,6 +35,31 @@ def verify_second_player_openings(proof):
             checked += 1
             longest = max(longest, len(continuation))
     return {"opening_pairs": checked, "additional_plies_bound": longest}
+
+
+def verify_first_player_winner_control(players):
+    """Refute each claim that player 1 can force a particular rival to win."""
+    root = MultiPosition.initial(players)
+    checked = 0
+    for first in root.moves():
+        adjacent = neighbors(root.width)[first][0]
+        for target in range(2, players + 1):
+            position = root.play(first)
+            for actor in range(2, players + 1):
+                move = adjacent if actor == target else next(
+                    move for move in position.moves() if move != adjacent
+                )
+                position = position.play(move)
+            if position.turn != 1 or position.moves() != (first,):
+                raise ValueError("Player 1 has an alternative to the first burst")
+            after_burst = position.play(first)
+            if target in after_burst.present():
+                raise ValueError("The chosen rival survives the first burst")
+            checked += 1
+    return {
+        "forced_rival_winners": [],
+        "checked_opening_and_rival_pairs": checked,
+    }
 
 
 def main():
@@ -75,6 +100,7 @@ def main():
         }
         results[n] = {
             "initial_position": players,
+            "player_1_control_of_rival_winners": verify_first_player_winner_control(n),
             "kingmaker": {
                 "actor": p.turn,
                 "alive": sorted(p.present()),
