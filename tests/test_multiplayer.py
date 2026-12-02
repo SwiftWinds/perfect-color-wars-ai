@@ -259,6 +259,34 @@ class DepthFirstSearchTests(unittest.TestCase):
 
 
 class RationalOutcomeTests(unittest.TestCase):
+    def test_single_winner_lemma_also_covers_a_larger_winner_set(self):
+        from coalition_lemmas import canonical, key
+        from multiplayer import verify_equilibrium
+
+        position = MultiPosition(2, 3, (cell(2, 3), cell(1, 1), cell(3, 1), 0), 1, 3)
+        child = position.play(1)
+        self.assertEqual(child.play(0).winner(), 2)
+        board, transform = canonical(child)
+        book = {key(child, 2): [transform[0], 1]}
+        with tempfile.TemporaryDirectory() as folder:
+            seed = Path(folder) / "lemma.txt"
+            seed.write_text("2 3 2 " + " ".join(map(str, board)) + "\n")
+            proof = Path(folder) / "proof.json"
+            run = subprocess.run(
+                ["native/equilibrium", "2", "1", "1000", "2", str(proof), str(seed)],
+                input=position.wire(),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertEqual(json.loads(run.stdout)["status"], "PROVEN")
+            certificate = json.loads(proof.read_text())
+            self.assertTrue(any(n["mask"] == 6 and n.get("lemma")
+                                for n in certificate["nodes"].values()))
+            verify_equilibrium(position, certificate, 2, lemma_book=book)
+            with self.assertRaisesRegex(ValueError, "Unverified coalition lemma"):
+                verify_equilibrium(position, certificate, 2, lemma_book={})
+
     def test_recorded_three_player_wave(self):
         fixture = json.loads(Path("fixtures/iphone-three-wave.json").read_text())
         p = MultiPosition(

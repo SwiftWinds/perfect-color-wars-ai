@@ -501,7 +501,7 @@ def solve_equilibrium(
     return json.loads(result.stdout)
 
 
-def verify_equilibrium(position, proof, target):
+def verify_equilibrium(position, proof, target, *, lemma_book=None):
     """Check a finite backward-induction witness, including every losing actor's alternatives."""
     seen = {}
     visiting = set()
@@ -511,9 +511,21 @@ def verify_equilibrium(position, proof, target):
 
     lemmas = {}
     if any(n.get("lemma") for n in proof["nodes"].values()):
-        path = Path(__file__).with_name("proofs") / "multiplayer" / "lemmas.json"
-        lemmas = json.loads(path.read_text())
+        if lemma_book is None:
+            path = Path(__file__).with_name("proofs") / "multiplayer" / "lemmas.json"
+            lemma_book = json.loads(path.read_text())
+        lemmas = lemma_book
         validate(lemmas)
+
+    def covered_by_lemma(position, mask):
+        # A coalition witness gives a possible winner in its own set and
+        # therefore also in any larger set of acceptable winners.
+        submask = mask
+        while submask:
+            if lemma_key(position, submask) in lemmas:
+                return True
+            submask = (submask - 1) & mask
+        return False
 
     def visit(ident, p, mask, kind):
         mask = normalized_mask(p, mask)
@@ -532,7 +544,7 @@ def verify_equilibrium(position, proof, target):
         children = node["children"]
         winner = p.winner()
         if node.get("lemma"):
-            if children or kind or lemma_key(p, mask) not in lemmas:
+            if children or kind or not covered_by_lemma(p, mask):
                 raise ValueError("Unverified coalition lemma")
             rank = 0
         elif winner is not None:

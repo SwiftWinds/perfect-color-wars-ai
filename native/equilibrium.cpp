@@ -11,6 +11,17 @@ struct Added {
   int id, symmetry;
 };
 std::unordered_set<Key, Hash> lemmas;
+bool lemma_covers(const Key &query, int mask) {
+  Key key = query;
+  key.meta &= ((1u << 18) - 1) & ~1023u;
+  for (int submask = mask; submask; submask = (submask - 1) & mask) {
+    Key candidate = key;
+    candidate.meta |= submask << 18;
+    if (lemmas.count(candidate))
+      return true;
+  }
+  return false;
+}
 struct Node {
   State s;
   uint64_t pn = 1, dn = 1;
@@ -72,7 +83,7 @@ struct Search {
       n.pn = won ? 0 : INF;
       n.dn = won ? INF : 0;
       n.expanded = true;
-    } else if (!kind && lemmas.count(Key{key.x, uint32_t(key.meta & ~1023u)})) {
+    } else if (!kind && lemma_covers(key, mask)) {
       n.pn = 0;
       n.dn = INF;
       n.expanded = true;
