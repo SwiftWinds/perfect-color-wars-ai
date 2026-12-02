@@ -6,10 +6,14 @@ The three- and four-player modes are **not fully solved** by this branch. The st
 
 Both modes use the observed 7×7 board, initial threes, ordered explosion waves and elimination with skipped turns
 
-- Three players: players 1 and 2 cannot guarantee their own victory against coordinated opponents; player 3 is unresolved
-- Four players: players 1, 2 and 3 cannot guarantee their own victory against coordinated opponents; player 4 is unresolved
+- Three players: players 1 and 2 cannot guarantee their own victory against coordinated opponents. Player 3 wins in at least one subgame-perfect equilibrium
+- Four players: players 1, 2 and 3 cannot guarantee their own victory against coordinated opponents. Player 4 wins in at least one subgame-perfect equilibrium
 
 Each denial also proves there is a subgame-perfect equilibrium in which somebody else wins, assuming players prefer their own win and are indifferent among all other outcomes. So if anybody wins in every equilibrium, it can only be player 3 in the three-player game or player 4 in the four-player game. Whether either does remains unresolved
+
+In three-player mode, one equilibrium starts with placements at `(1, 1)` and `(0, 0)` in zero-based row and column coordinates. From that position, player 3 can force a win within 20 further moves. The opening certificate also verifies a losing equilibrium continuation for player 1 after every first placement and for player 2 after all 48 replies to `(1, 1)`. The verifier builds these continuations from checked coalition strategies, so either earlier player would still lose by deviating. See `proofs/multiplayer/3-last-player-equilibrium-opening.json`
+
+In four-player mode, one equilibrium starts with placements at `(0, 1)`, `(1, 1)` and `(0, 0)`. Player 4 can force a win within 33 further moves. The opening certificate uses the same check for player 1, the all-pairs elimination proof for player 2, and a losing equilibrium continuation for player 3 after all 47 replies to the first two placements. See `proofs/multiplayer/4-last-player-equilibrium-opening.json`
 
 Player 1 also cannot guarantee that a particular rival wins against arbitrary play. Whatever square player 1 chooses, the other players can reserve a neighboring square for that rival. The rival places there and is eliminated when player 1 makes their only legal first burst. The verifier checks all 98 opening-square and rival pairs in three-player mode and all 147 in four-player mode. Whether player 1 can select among equilibrium winners by choosing an opening square remains open
 

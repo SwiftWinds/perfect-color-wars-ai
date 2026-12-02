@@ -5,6 +5,7 @@ from pathlib import Path
 from multiplayer import MultiPosition, neighbors, verify_coalition
 from opening_search import transforms
 from rational import verify
+from safety import verify_safety
 
 
 def verify_second_player_openings(proof):
@@ -62,6 +63,55 @@ def verify_first_player_winner_control(players):
     }
 
 
+def verify_last_player_equilibrium(players, proof, first_denial, second_denial=None):
+    """Check a winning tail and a losing continuation for every opening deviation."""
+    root = MultiPosition.initial(players)
+    opponents = set(range(2, players + 1))
+    verify_coalition(root, first_denial, opponents, opponents)
+    if players == 4:
+        verify_second_player_openings(second_denial)
+
+    route = proof["placements"]
+    if len(route) != players - 1:
+        raise ValueError("Expected one placement from each earlier player")
+    for move in route[:-1]:
+        root = root.play(move)
+    symmetries = [
+        mapping for mapping in transforms(root.width)
+        if all(mapping[move] == move for move in route[:-1])
+    ]
+    replies = root.moves()
+    representatives = {move: min(mapping[move] for mapping in symmetries) for move in replies}
+    guards = proof["reply_guards"]
+    if set(guards) != {str(move) for move in representatives.values()}:
+        raise ValueError("Opening equilibrium proof omits a placement")
+    for move in replies:
+        representative = representatives[move]
+        guard = guards[str(representative)]
+        if representative != move:
+            orientation = next(
+                mapping for mapping in symmetries if mapping[representative] == move
+            )
+            guard = {
+                "root": guard["root"],
+                "nodes": {
+                    ident: dict(record, children=[
+                        dict(edge, move=orientation[edge["move"]]) for edge in record["children"]
+                    ])
+                    for ident, record in guard["nodes"].items()
+                },
+            }
+        verify_safety(root.play(move), guard, players - 1)
+
+    tail = verify_coalition(root.play(route[-1]), proof["winner"], {players}, {players})
+    return {
+        "possible_equilibrium_winner": players,
+        "placements": route,
+        "guarded_placements": len(replies),
+        "tail": tail,
+    }
+
+
 def main():
     directory = Path(__file__).with_name("proofs") / "multiplayer"
     results = {}
@@ -112,6 +162,13 @@ def main():
             opening_proof = directory / "4-deny-2-openings.json"
             results[n]["player_2_elimination_after_placements"] = (
                 verify_second_player_openings(json.loads(opening_proof.read_text()))
+            )
+        equilibrium = directory / f"{n}-last-player-equilibrium-opening.json"
+        if equilibrium.exists():
+            first = json.loads((directory / f"{n}-deny-1.json").read_text())
+            second = json.loads(opening_proof.read_text()) if n == 4 else None
+            results[n]["last_player_winning_equilibrium"] = verify_last_player_equilibrium(
+                n, json.loads(equilibrium.read_text()), first, second
             )
     print(json.dumps(results, indent=2))
 
