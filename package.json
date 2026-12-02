@@ -1,0 +1,14 @@
+{
+  "name": "perfect-color-wars-ai",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/web-proof.mjs && node tests/web-records.mjs",
+    "build": "node scripts/build-web.mjs",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm test && npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.170.0"
+  }
+}

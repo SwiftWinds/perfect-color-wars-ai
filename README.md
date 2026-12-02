@@ -6,13 +6,29 @@ The included AI always plays second and follows a verified winning strategy, wit
 
 ## Play
 
-Requires Python 3.10 or newer, with no third-party Python packages
+Play at **[colorwars.mateowang.dev](https://colorwars.mateowang.dev)**
+
+The website lives in `web/` and uses the verified strategy in `proofs/book.json`. No AI API or backend is required. The browser handles the game and animation locally
+
+For the terminal game, use Python 3.10 or newer:
 
 ```sh
 python3 game_cli.py
 ```
 
 Choose `2` for human versus AI. Enter zero-based `row column` coordinates. Enter `u` to undo your turn and the AI response
+
+### Website development and deployment
+
+```sh
+npm ci
+npm test
+npm run dev
+```
+
+Cloudflare Workers Builds deploys pushes to `main` from this repository. The build command is `npm test && npm run build` and the deploy command is `npx wrangler deploy`. The Worker is `perfect-color-wars-ai` in the personal Cloudflare account, and serves `colorwars.mateowang.dev`
+
+`npm test` independently verifies all 8,745 strategy positions with the browser engine and plays all 25 openings. The build copies the proof book directly, so it cannot drift from the solver's committed certificate
 
 ## What was proved
 
