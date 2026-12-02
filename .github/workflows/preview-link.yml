@@ -1,0 +1,55 @@
+name: Cloudflare preview link
+
+on:
+  check_run:
+    types: [completed]
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  checks: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  link:
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.check_run.app.slug == 'cloudflare-workers-and-pages' &&
+       github.event.check_run.name == 'Workers Builds: perfect-color-wars-ai')
+    runs-on: ubuntu-latest
+    steps:
+      # Never check out or execute PR code with this write-enabled token
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const repo = context.repo;
+            const marker = '<!-- colorwars-cloudflare-preview -->';
+            const candidates = context.payload.pull_request
+              ? [context.payload.pull_request]
+              : (await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                  ...repo, commit_sha: context.payload.check_run.head_sha
+                })).data;
+            for (const candidate of candidates) {
+              const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: candidate.number });
+              if (pr.state !== 'open' || pr.head.repo?.full_name !== `${repo.owner}/${repo.repo}`) continue;
+              const checks = await github.paginate(github.rest.checks.listForRef, { ...repo, ref: pr.head.sha });
+              const check = checks.filter(c => c.app?.slug === 'cloudflare-workers-and-pages' &&
+                c.name === 'Workers Builds: perfect-color-wars-ai').sort((a, b) => b.id - a.id)[0];
+              if (check?.conclusion !== 'success') continue;
+              const match = check.details_url?.match(/^https:\/\/dash\.cloudflare\.com\/492f729e28e01ed101f0fea3a8121abd\/workers\/services\/view\/perfect-color-wars-ai\/production\/previews\/([a-z0-9-]+)\/builds\/[a-f0-9-]+$/);
+              if (!match) continue;
+              const url = `https://${match[1]}-perfect-color-wars-ai.mateo-wang.workers.dev/`;
+              const response = await fetch(url);
+              if (!response.ok || !(await response.text()).includes('Color Wars')) {
+                throw new Error(`Preview failed its public availability check: ${response.status}`);
+              }
+              const body = `${marker}\n[Play this PR's preview](${url}) · [Cloudflare build](${check.details_url})\n\nVerified deployment of \`${pr.head.sha.slice(0, 7)}\``;
+              const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: pr.number });
+              const existing = comments.find(c => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker));
+              if (existing) {
+                await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body });
+              } else {
+                await github.rest.issues.createComment({ ...repo, issue_number: pr.number, body });
+              }
+            }
