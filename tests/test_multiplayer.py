@@ -259,6 +259,19 @@ class DepthFirstSearchTests(unittest.TestCase):
 
 
 class RationalOutcomeTests(unittest.TestCase):
+    def test_opening_elimination_certificate_covers_all_pairs(self):
+        from verify_multiplayer import verify_second_player_openings
+
+        path = Path("proofs/multiplayer/4-deny-2-openings.json")
+        proof = json.loads(path.read_text())
+        self.assertEqual(
+            verify_second_player_openings(proof),
+            {"opening_pairs": 2352, "additional_plies_bound": 6},
+        )
+        del proof["plans"]["0"]["48"]
+        with self.assertRaisesRegex(ValueError, "cover all player 2 placements"):
+            verify_second_player_openings(proof)
+
     def test_single_winner_lemma_also_covers_a_larger_winner_set(self):
         from coalition_lemmas import canonical, key
         from multiplayer import verify_equilibrium

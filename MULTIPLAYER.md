@@ -19,6 +19,10 @@ The search uses exact proof-number search with full state keys, square symmetrie
 
 The player-3 four-player denial is verified from the empty board with a bound of 258 plies, including the first two placements. Its certificate is `proofs/multiplayer/4-deny-3.json`
 
+In four-player mode, after **any** first and second placements, the other three players can eliminate player 2 in at most **six more moves**, including the remaining placements. The opening certificate stores 480 plans across the ten symmetry classes of the first placement. The verifier rotates or reflects the plans and replays all 2,352 actual opening pairs, checking that every later player 2 turn in a plan has only the prescribed legal move
+
+This gives a losing equilibrium continuation for player 2 after every opening pair. The first moment of elimination is enough: player 2 can never return, and a profitable change by a player in the opposing coalition can only make that player win. The finite-rank argument above then gives an equilibrium in which player 2 loses. The certificate is `proofs/multiplayer/4-deny-2-openings.json`
+
 ## Extended opening searches
 
 Five further exact searches made 183,484,416 recursive visits in total without producing a new opening certificate. Visits include repeated states; this is not a count of distinct positions or a proof of impossibility
