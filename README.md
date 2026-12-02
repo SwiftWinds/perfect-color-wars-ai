@@ -104,3 +104,7 @@ I found existing games and AIs, but no verified published perfect solver for thi
 - [chenyu’s Color Wars variant](https://chenyu76.github.io/program/color_wars/index.html): explicitly based on JindoBlu’s minigame, with altered maps and player counts
 
 [Pascal Pons’s Connect Four series](https://blog.gamesolver.org/) supplied the requested inspiration. Proof-number search and independently replayable strategy certificates were the decisive additions for this game
+
+## Three- and four-player work
+
+See [MULTIPLAYER.md](MULTIPLAYER.md) for the separate multiplayer investigation, verified kingmaker positions and explicit remaining unknowns. These modes are not yet fully solved

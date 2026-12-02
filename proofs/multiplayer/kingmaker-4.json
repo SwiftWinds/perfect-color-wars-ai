@@ -1,0 +1,238 @@
+{
+  "players": 4,
+  "history": [
+    0,
+    16,
+    10,
+    1,
+    0,
+    16,
+    10,
+    0,
+    15,
+    11,
+    8,
+    23,
+    11,
+    2,
+    15,
+    3,
+    2,
+    23,
+    17,
+    8,
+    23,
+    3,
+    8,
+    24,
+    3,
+    22,
+    24,
+    2,
+    22,
+    24,
+    2,
+    21,
+    24,
+    8,
+    7,
+    31,
+    3,
+    14,
+    9,
+    1,
+    21,
+    25,
+    2,
+    21,
+    23,
+    2,
+    29,
+    31,
+    12,
+    29,
+    22,
+    9,
+    8,
+    28,
+    4,
+    2,
+    25,
+    18,
+    15,
+    36,
+    18
+  ],
+  "outcomes": {
+    "0": 8,
+    "2": 4,
+    "7": 4,
+    "8": 4,
+    "14": 4
+  },
+  "proof": {
+    "root": "0",
+    "nodes": {
+      "165": {
+        "mask": 4,
+        "terminal": true,
+        "children": []
+      },
+      "2": {
+        "mask": 8,
+        "own_win": true,
+        "children": [
+          {
+            "move": 16,
+            "id": "44"
+          }
+        ]
+      },
+      "46": {
+        "mask": 8,
+        "terminal": true,
+        "children": []
+      },
+      "47": {
+        "mask": 8,
+        "own_win": true,
+        "children": [
+          {
+            "move": 16,
+            "id": "106"
+          }
+        ]
+      },
+      "133": {
+        "mask": 4,
+        "terminal": true,
+        "children": []
+      },
+      "1": {
+        "mask": 8,
+        "children": [
+          {
+            "move": 21,
+            "id": "2"
+          },
+          {
+            "move": 28,
+            "id": "45"
+          },
+          {
+            "move": 36,
+            "id": "47"
+          }
+        ]
+      },
+      "106": {
+        "mask": 8,
+        "terminal": true,
+        "children": []
+      },
+      "0": {
+        "mask": 12,
+        "children": [
+          {
+            "move": 0,
+            "id": "1"
+          },
+          {
+            "move": 2,
+            "id": "107"
+          },
+          {
+            "move": 7,
+            "id": "134"
+          },
+          {
+            "move": 8,
+            "id": "138"
+          },
+          {
+            "move": 14,
+            "id": "142"
+          }
+        ]
+      },
+      "45": {
+        "mask": 8,
+        "own_win": true,
+        "children": [
+          {
+            "move": 3,
+            "id": "46"
+          }
+        ]
+      },
+      "44": {
+        "mask": 8,
+        "terminal": true,
+        "children": []
+      },
+      "142": {
+        "mask": 4,
+        "own_win": true,
+        "children": [
+          {
+            "move": 28,
+            "id": "165"
+          }
+        ]
+      },
+      "137": {
+        "mask": 4,
+        "terminal": true,
+        "children": []
+      },
+      "138": {
+        "mask": 4,
+        "own_win": true,
+        "children": [
+          {
+            "move": 28,
+            "id": "141"
+          }
+        ]
+      },
+      "107": {
+        "mask": 4,
+        "own_win": true,
+        "children": [
+          {
+            "move": 28,
+            "id": "133"
+          }
+        ]
+      },
+      "141": {
+        "mask": 4,
+        "terminal": true,
+        "children": []
+      },
+      "134": {
+        "mask": 4,
+        "own_win": true,
+        "children": [
+          {
+            "move": 28,
+            "id": "137"
+          }
+        ]
+      }
+    },
+    "mask": 12,
+    "visits": 166,
+    "seconds": 0.047329208347946405
+  },
+  "actor": 1,
+  "alive": [
+    1,
+    2,
+    3
+  ],
+  "verified": {
+    "mask": 12,
+    "verified_nodes": 16
+  }
+}
