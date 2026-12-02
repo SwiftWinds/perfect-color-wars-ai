@@ -15,6 +15,20 @@ The three-player denial proofs contain 4,553 and 8,422 checked nodes. The four-p
 
 The search uses exact proof-number search with full state keys, square symmetries, explicit coalition membership, turn skipping and depth-indexed transpositions. Resource limits return `UNKNOWN`; they never become losses or draws. Individual runs explored up to roughly 13 million logical nodes without completing the equilibrium classification
 
+## Extended opening searches
+
+Five further exact searches made 183,484,416 recursive visits in total without producing a new opening certificate. Visits include repeated states; this is not a count of distinct positions or a proof of impossibility
+
+| Players | Query | Maximum remaining plies | Time limit | Recursive visits | Result |
+| --- | --- | ---: | ---: | ---: | --- |
+| 3 | Others deny player 3 | 128 | 600 seconds | 36,771,840 | UNKNOWN |
+| 3 | Player 3 forces a win | 128 | 600 seconds | 35,791,872 | UNKNOWN |
+| 3 | Either side of the player-3 query | 256 | 480 seconds | 32,375,808 | UNKNOWN |
+| 4 | Others deny player 3 | 256 | 480 seconds | 40,231,936 | UNKNOWN |
+| 4 | Others deny player 4 | 256 | 480 seconds | 38,312,960 | UNKNOWN |
+
+The first two used `--method dfpn --table-bits 22`; the others used 21 table bits, with `--bidirectional` on the third query. No timeout was converted into a winning, losing or drawn outcome. The remaining starting positions require further proof work; this release does not resolve them
+
 ## A proven three-player kingmaker position
 
 After the legal history in `proofs/multiplayer/kingmaker-3.json`, player 1 has four legal moves and cannot win under the stated perfect-play preference: winning is better than losing, and all other players winning are tied
