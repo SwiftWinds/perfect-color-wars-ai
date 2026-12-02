@@ -106,3 +106,18 @@ Its positive certificates check an AND/OR formulation of backward induction: a p
 - [Research on subgame-perfect equilibria in reachability games](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.CONCUR.2019.13): relevant background for separating individual guarantees, coordinated opponents and equilibrium outcomes
 
 The app observations are historical recordings, not a live verification of its latest release. All mathematical claims in this branch refer to the explicit transition rules in `multiplayer.py`
+
+## Resumable opening decomposition
+
+`opening_search.py` separates the initial placements into 315 square-symmetry classes for the first two players, or 13,923 classes for the first three. A verified opposing-coalition win from any one such opening is enough to deny the last-placing player's guarantee from the empty board. Proving that last player wins requires covering every class
+
+```sh
+make native/batch
+python3 opening_search.py --players 3 --target 3 --directory ../opening-runs/three-last --seconds 3600
+python3 opening_search.py --players 4 --target 3 --directory ../opening-runs/four-third --seconds 3600
+python3 opening_search.py --players 4 --target 4 --directory ../opening-runs/four-last --seconds 3600
+```
+
+Repeating a command resumes its saved cache, completed jobs and queue position. Checkpoints are written atomically and reject a different executable, rule configuration or opening manifest. Keep the executable used to create a checkpoint if rebuilding the code; `--executable` selects that preserved copy. Each completed result is replayed by the Python verifier before it is recorded as verified
+
+The separate `safety.py` verifier can also check a closed strategy that prevents a target from winning without assuming that the other players eventually finish the game. It accepts explicit cycles and the invariant that an eliminated player cannot return. Its result distinguishes a proof of termination from a strategy that only prevents the target's victory

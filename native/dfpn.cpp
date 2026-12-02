@@ -255,6 +255,7 @@ struct Search {
     out << "}}\n";
   }
 };
+#ifndef COLOR_WARS_DFPN_LIBRARY
 int main(int argc, char **argv) {
   double seconds = argc > 1 ? std::stod(argv[1]) : 30;
   int depth = argc > 2 ? std::stoi(argv[2]) : 128;
@@ -322,3 +323,4 @@ int main(int argc, char **argv) {
             << std::chrono::duration<double>(Clock::now() - start).count()
             << "}\n";
 }
+#endif

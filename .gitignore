@@ -234,3 +234,5 @@ native/proof_number
 native/multiplayer
 native/equilibrium
 native/dfpn
+native/batch
+native/safety
