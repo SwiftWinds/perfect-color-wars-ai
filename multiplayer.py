@@ -10,6 +10,7 @@ from pathlib import Path
 from functools import lru_cache
 import argparse
 import json
+import os
 import subprocess
 
 
@@ -231,13 +232,26 @@ def solve_retained(
     table_bits=23,
     import_cache=None,
     import_executable=None,
+    seed_endgames=False,
 ):
     """Retain every visited state and verify any completed terminal/safety proof."""
     if target not in range(1, position.players + 1):
         raise ValueError("Target must identify an existing player")
     if bool(import_cache) != bool(import_executable):
         raise ValueError("Import needs both the checkpoint and its original executable")
+    if seed_endgames and target != position.players:
+        raise ValueError("Endgame seeds currently support the last player only")
     directory = Path(directory).resolve()
+    environment = dict(os.environ)
+    environment.pop("CW_ENDGAME_SEEDS", None)
+    seeded = 0
+    if seed_endgames:
+        from endgame_seeds import write
+
+        directory.mkdir(parents=True, exist_ok=True)
+        seeds = directory / "endgames.txt"
+        seeded = write(seeds, position.players, position.width)
+        environment["CW_ENDGAME_SEEDS"] = str(seeds)
     command = [
         str(Path(__file__).resolve().parent / "native" / "retained"),
         str(seconds),
@@ -256,12 +270,15 @@ def solve_retained(
             capture_output=True,
             timeout=seconds + 300,
             check=True,
+            env=environment,
         )
     except subprocess.TimeoutExpired:
         return {"status": "UNKNOWN", "reason": "external wall-clock limit"}
     events = [json.loads(line) for line in run.stdout.splitlines()]
     result = events[-1]
     result["cache_directory"] = str(directory)
+    if seed_endgames:
+        result["verified_endgame_seeds"] = seeded
     if result["status"] in ("PROVEN", "DENIED"):
         proof = json.loads((directory / "proof.json").read_text())
         if result["status"] == "PROVEN":
@@ -338,6 +355,7 @@ def main():
     parser.add_argument("--cache-directory", type=Path)
     parser.add_argument("--import-cache", type=Path)
     parser.add_argument("--import-executable", type=Path)
+    parser.add_argument("--seed-endgames", action="store_true")
     args = parser.parse_args()
     if args.case:
         from rational import verify
@@ -371,6 +389,8 @@ def main():
         parser.error("--target must identify an existing player")
     if args.bidirectional and (args.method != "dfpn" or args.equilibrium):
         parser.error("--bidirectional requires --method dfpn without --equilibrium")
+    if args.seed_endgames and args.method != "retained":
+        parser.error("--seed-endgames requires --method retained")
     p = MultiPosition.initial(args.players, args.width)
     if args.moves:
         for m in args.moves.split(","):
@@ -394,6 +414,7 @@ def main():
             args.table_bits,
             args.import_cache,
             args.import_executable,
+            args.seed_endgames,
         )
         print(json.dumps(result))
         return

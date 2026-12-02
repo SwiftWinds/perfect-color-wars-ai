@@ -540,6 +540,43 @@ void load(const fs::path &path, Search &s, uint64_t sig, const Key &root,
   rd(in, s.hits);
   read_tables(in, s, false);
 }
+void seed_bounds(Search &s, const char *path) {
+  std::ifstream in(path);
+  if (!in)
+    throw std::runtime_error("Cannot open seed file");
+  int w, n, t, placed, won, rank;
+  size_t added = 0;
+  while (in >> w) {
+    if (!(in >> n >> t >> placed >> won >> rank))
+      throw std::runtime_error("Truncated seed record");
+    if (w != W || n != N || placed != N || t < 1 || t > N || rank < 1 ||
+        rank > 1000 || won < 0 || won > 1 || GOAL != (1 << (N - 1)))
+      throw std::runtime_error("Wrong seed configuration");
+    State q;
+    q.turn = t;
+    q.placed = placed;
+    for (int i = 0; i < C; i++) {
+      int v;
+      if (!(in >> v) || v < 0 || v > 3 * N)
+        throw std::runtime_error("Bad seed board");
+      q.b[i] = v;
+    }
+    auto key = cache_canonical(q, 0).key;
+    auto &bound = s.bounds[key];
+    if (won)
+      bound.win = std::min(bound.win, rank);
+    else
+      bound.fail = std::min(bound.fail, rank);
+    if (bound.win <= 1000 && bound.fail <= 1000)
+      throw std::runtime_error("Contradictory seed");
+    if (s.bounds.size() + s.table.size() > s.capacity)
+      throw std::runtime_error("Increase entry limit for endgame seeds");
+    ++added;
+  }
+  if (!in.eof())
+    throw std::runtime_error("Bad seed input");
+  std::cerr << "Seeded " << added << " checked endgames" << std::endl;
+}
 int main(int argc, char **argv) {
   try {
     if (argc < 6)
@@ -583,6 +620,8 @@ int main(int argc, char **argv) {
       load(file, s, sig, key, depth);
     else if (argc > 7)
       import_old(argv[6], s, argv[7]);
+    if (const char *seeds = std::getenv("CW_ENDGAME_SEEDS"))
+      seed_bounds(s, seeds);
     std::cout << "{\"event\":\"start\",\"entries\":" << s.table.size()
               << ",\"bounds\":" << s.bounds.size() << ",\"visits\":" << s.nodes
               << "}" << std::endl;

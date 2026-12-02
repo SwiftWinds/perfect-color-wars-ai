@@ -137,3 +137,15 @@ python3 multiplayer.py --players 4 --target 4 --method retained --cache-director
 Repeat the same command to resume. Increase `--table-bits` if the cache reaches its entry limit. The saved cache is bound to its executable, starting position, player configuration and depth; unrelated caches are rejected. Successful certificates are written to `proof.json` inside the cache directory and checked independently by Python before the command reports its result
 
 The solver also accepts `--import-cache` with an existing opening-batch `checkpoint.bin` and `--import-executable` with the exact batch executable that produced it. Imported completed proofs remain valid; unresolved estimates from the older terminal-only objective are reopened as necessary for elimination-based denial
+
+### Reuse checked endgames across player counts
+
+Add `--seed-endgames` to a retained search for the last player. The solver transfers the published coalition proofs into equivalent endgames with renamed colors, including three-player positions embedded in a four-player game after an elimination
+
+```sh
+python3 multiplayer.py --players 4 --target 4 --method retained --seed-endgames --cache-directory ../seeded-four --seconds 600 --depth 256 --table-bits 23
+```
+
+The transfer preserves the cyclic order of surviving players and never removes a live player. Before starting the native search, Python checks the original strategy ranks and replays every transferred strategy edge in the destination game. The current published proofs supply 843 checked three-player endgames and 2,052 four-player endgames. Completed search certificates are still independently replayed from the requested starting position
+
+These reusable endgames improve the search tools; they do not resolve either remaining starting-position question
