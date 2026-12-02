@@ -1,6 +1,5 @@
 from perfect_set import PerfectSet
 from perfect_dict import PerfectDict
-import itertools
 
 
 class GameOverException(Exception):
@@ -40,20 +39,28 @@ class Game:
         self._player_1_territory = PerfectSet()
         self._player_2_territory = PerfectSet()
         self._undo_board_steps = [None] * INITIAL_MAX_UNDO_DEPTH
-        self.turn_count = 0  # needed to calculate score in negamax
+        self.turn_count = 0  # opening phase and side to move
 
     def possible_next_moves(self):
+        if self.turn_count >= 2 and (
+            not self._player_1_territory or not self._player_2_territory
+        ):
+            return ()
         if self.turn_count == 0:
             return range(25)
         if self.turn_count == 1:
             return [i for i in range(25) if self._board[i] == 0]
         if self.is_player_1_turn():
-            return self._player_1_territory
-        return self._player_2_territory
+            return tuple(self._player_1_territory)
+        return tuple(self._player_2_territory)
 
     @increment_turn
     def play(self, move):
-        if not 0 <= move < 25:
+        if self.turn_count >= 2 and (
+            not self._player_1_territory or not self._player_2_territory
+        ):
+            raise GameOverException("The game is already over.")
+        if not isinstance(move, int) or not 0 <= move < 25:
             raise ValueError("Invalid move. Cell out of bounds.")
         if self.turn_count <= 1:  # first round
             if self._board[move] != 0:
@@ -78,11 +85,16 @@ class Game:
             if abs(self._board[move]) < 4:
                 return
             spread_from = [move]
-            while len(to_cleanup := self._do_step(spread_from)) > 0:
+            while spread_from:
+                to_cleanup = self._do_step(spread_from)
+                if not self._player_1_territory or not self._player_2_territory:
+                    break
                 spread_from = to_cleanup
 
     @decrement_turn
     def unplay(self):
+        if self.turn_count == 0:
+            raise ValueError("No move to undo.")
         for i, old_value in self._undo_board_steps[self.turn_count - 1].items():
             self._set(i, old_value, track=False)
 
@@ -90,9 +102,7 @@ class Game:
         return self.turn_count % 2 == 0
 
     def reset(self):
-        for territory in itertools.chain(
-            self._player_1_territory, self._player_2_territory
-        ):
+        for territory in tuple(self._player_1_territory) + tuple(self._player_2_territory):
             self._set(territory, 0, track=False)
         self.turn_count = 0
 
@@ -166,9 +176,6 @@ class Game:
                     self._board[j] * (1 if self._board[j] ^ multiplier >= 0 else -1)
                     + multiplier,
                 )
-                if not self._player_1_territory or not self._player_2_territory:
-                    return []
-
                 if abs(self._board[j]) >= 4:
                     to_cleanup.append(j)
 

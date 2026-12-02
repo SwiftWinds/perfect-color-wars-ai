@@ -1,0 +1,106 @@
+# Color Wars: verified second-player win
+
+The 5×5 game is solved from the starting position: **player 2 can force a win against every legal player-1 strategy**
+
+The included AI always plays second and follows a verified winning strategy, without heuristic evaluation or a search timeout during normal play
+
+## Play
+
+Requires Python 3.10 or newer, with no third-party Python packages
+
+```sh
+python3 game_cli.py
+```
+
+Choose `2` for human versus AI. Enter zero-based `row column` coordinates. Enter `u` to undo your turn and the AI response
+
+## What was proved
+
+- All 25 first moves are covered
+- The full strategy certificate has 10,624 nodes
+- The compact, independently checked strategy book contains 8,745 distinct positions
+- Every possible human response to the prescribed AI moves is covered
+- A strictly decreasing integer bound proves termination within 72 total moves, including both opening placements
+- The bound is sufficient to prove victory; it is not a claim that 72 is the fastest possible forced win
+
+This is a solved starting game and a complete winning policy for player 2. It is not a tablebase of every arbitrary 5×5 board. Imported positions outside the policy are searched separately and can return `UNKNOWN` when their resource limit is reached. `UNKNOWN` never means a draw or an optimal move
+
+## Verify it yourself
+
+No compiler or external dependency is needed to replay the proof
+
+```sh
+python3 verify_solution.py
+python3 -m unittest discover -s tests -v
+```
+
+The first command replays the strategy with `Game`, checks every opponent reply, and checks the compact book independently with the immutable transition engine. At a winning position, the chosen move must lead to a losing position with a smaller bound. At a losing position, **every** legal move must lead to a winning position with a smaller bound. These strict decreases prevent circular “proofs” that merely repeat forever
+
+The tests also play the real AI against all 25 openings with the human always choosing the reply with the largest remaining bound, plus 100 seeded random human games
+
+Optional native search tests and rebuilding:
+
+```sh
+make test
+python3 generate_proofs.py
+```
+
+The native solvers require a C++17 compiler with 128-bit integer support, such as Clang or GCC. `generate_proofs.py` searches the six symmetry classes afresh, verifies every certificate, and then rebuilds the combined proof and book. A failed search leaves the existing solution intact
+
+To rebuild only the compact book from the included certificates:
+
+```sh
+python3 build_book.py
+```
+
+## Rules and the iPhone comparison
+
+The target is Color Wars in [JindoBlu’s 1 2 3 4 Player Games](https://apps.apple.com/us/app/1-2-3-4-player-games/id1635978552), with two players on a 5×5 board
+
+1. Each player first places a 3 on a different empty square
+2. Subsequently, players can only select a square they own, adding 1
+3. A square reaching at least 4 queues an explosion
+4. Each queued explosion sends 1 to every on-board orthogonal neighbor, captures those neighbors, then empties its source square
+5. Every incoming increment that leaves a neighbor at least 4 queues another explosion; multiple queued pulses for the same square are intentional in this ruleset
+6. The entire current wave finishes before checking whether a player has been eliminated
+
+The repeated-pulse behavior is supported by [recorded iPhone gameplay at 1:13–1:18](https://www.youtube.com/watch?v=MG18TaKPM4U&t=73s). `fixtures/iphone-wave.json` transcribes the starting board, chosen move, and all 25 displayed cells after the reaction
+
+On that example, repeated pulses reproduce all 25 displayed cells. A once-only clear-to-zero simulation differs at two cells; subtracting four differs at three. The game’s terminal display shows at most four dots, so this comparison does not claim to read hidden values above four
+
+The recording is historical footage, not a live verification of the latest app release. The solver’s mathematical guarantee applies to the explicitly documented rules above
+
+## Fixes to the original project
+
+- Legal moves are snapshots, so playing and undoing a branch cannot silently skip other legal moves
+- Victory is checked after the current wave, matching the observed iPhone board
+- Playing after game over and undoing an empty history are rejected
+- The depth-10 piece-count guess was replaced with the certified policy and exact proof search
+
+## Search implementation
+
+`native/solver.cpp` provides iterative deepening, alpha-beta pruning, full-key transposition bounds, move ordering and all eight square symmetries
+
+`native/proof_number.cpp` provides proof-number search on a shared directed acyclic graph. The key includes remaining search horizon through the node depth, so sharing does not introduce graph cycles. Rotated/reflected positions share nodes, and exported certificates translate all moves back into the actual coordinates
+
+Successful proofs are checked by Python’s separate mutable game engine. The compact book is checked by the immutable engine. The solvers never use an evaluation heuristic to declare a win or loss; ordering only decides which branches to explore first
+
+```sh
+python3 solver.py                    # LOSS for the player starting the game
+python3 solver.py m                  # WIN after player 1 starts in the center
+python3 solver.py m --proof-number --seconds 60 --depth 96 --max-nodes 5000000 --certificate center.json
+```
+
+Move histories use `a` through `y`, row-major. The general exhaustive graph solver (`--graph`) also handles draws through retrograde analysis, but can exhaust its state budget on large reachable graphs
+
+## Other implementations and prior work
+
+I found existing games and AIs, but no verified published perfect solver for this exact ruleset in the sources checked
+
+- [Gabriel-Dalton/colour-wars](https://github.com/Gabriel-Dalton/colour-wars): a close 5×5 implementation with starting threes, classic/open modes and multiplayer
+- [AliHamza16/color-wars](https://github.com/AliHamza16/color-wars): a C++ Chain Reaction variant with time-limited minimax and a heuristic evaluation
+- [Ahmad Syafiq’s 2025 paper](https://informatika.stei.itb.ac.id/~rinaldi.munir/Stmik/2024-2025/Makalah2025/Makalah-IF2211-Strategi-Algoritma-2025%20%2871%29.pdf), with [Java source](https://github.com/iammadsfq/Chain-Reaction-Game-13523135): a related 5×5 JindoBlu-inspired AI evaluated at depth five, not a perfect-play proof
+- [ArhabJahin/Color-Wars-Game](https://github.com/ArhabJahin/Color-Wars-Game): its README describes MCTS and reinforcement-learning components, rather than a solved-game result
+- [chenyu’s Color Wars variant](https://chenyu76.github.io/program/color_wars/index.html): explicitly based on JindoBlu’s minigame, with altered maps and player counts
+
+[Pascal Pons’s Connect Four series](https://blog.gamesolver.org/) supplied the requested inspiration. Proof-number search and independently replayable strategy certificates were the decisive additions for this game

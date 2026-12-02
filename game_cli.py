@@ -1,5 +1,6 @@
 from game import Game
 from ai import get_ai_move
+from solver import UnsolvedPosition
 
 
 def print_board(board):
@@ -48,7 +49,7 @@ def main():
     ai_mode = choice == "2"
 
     print("\nPlayer 1: Blue (+)")
-    print("Player 2: Red (-)" + " (AI)" if ai_mode else "")
+    print("Player 2: Red (-)" + (" (AI)" if ai_mode else ""))
     print("Enter moves as 'row col' (e.g., '2 3' for row 2, column 3)")
     print("Enter 'u' to undo last move")
 
@@ -84,6 +85,10 @@ def main():
                         print("Cannot undo at the start of the game!")
                     continue
                 game.play(move)
+        except UnsolvedPosition as e:
+            print(f"AI could not prove an optimal move: {e}")
+            print("The position is unchanged. Restart with a larger solver budget.")
+            break
         except ValueError as e:
             print(f"Invalid move: {e}")
             continue

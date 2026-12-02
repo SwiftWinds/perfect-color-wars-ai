@@ -225,3 +225,7 @@ pyrightconfig.json
 .ionide
 
 # End of https://www.toptal.com/developers/gitignore/api/visualstudiocode,macos,python
+
+# Locally compiled exact solvers
+native/solver
+native/proof_number

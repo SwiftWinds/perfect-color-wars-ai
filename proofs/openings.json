@@ -1,0 +1,127 @@
+[
+  {
+    "first_move": 0,
+    "reply": 6,
+    "source": "opening-0.json"
+  },
+  {
+    "first_move": 1,
+    "reply": 7,
+    "source": "opening-1.json"
+  },
+  {
+    "first_move": 2,
+    "reply": 6,
+    "source": "opening-2.json"
+  },
+  {
+    "first_move": 3,
+    "reply": 7,
+    "source": "opening-1.json"
+  },
+  {
+    "first_move": 4,
+    "reply": 8,
+    "source": "opening-0.json"
+  },
+  {
+    "first_move": 5,
+    "reply": 11,
+    "source": "opening-1.json"
+  },
+  {
+    "first_move": 6,
+    "reply": 12,
+    "source": "opening-6.json"
+  },
+  {
+    "first_move": 7,
+    "reply": 13,
+    "source": "opening-7.json"
+  },
+  {
+    "first_move": 8,
+    "reply": 12,
+    "source": "opening-6.json"
+  },
+  {
+    "first_move": 9,
+    "reply": 13,
+    "source": "opening-1.json"
+  },
+  {
+    "first_move": 10,
+    "reply": 16,
+    "source": "opening-2.json"
+  },
+  {
+    "first_move": 11,
+    "reply": 7,
+    "source": "opening-7.json"
+  },
+  {
+    "first_move": 12,
+    "reply": 16,
+    "source": "opening-12.json"
+  },
+  {
+    "first_move": 13,
+    "reply": 17,
+    "source": "opening-7.json"
+  },
+  {
+    "first_move": 14,
+    "reply": 8,
+    "source": "opening-2.json"
+  },
+  {
+    "first_move": 15,
+    "reply": 11,
+    "source": "opening-1.json"
+  },
+  {
+    "first_move": 16,
+    "reply": 12,
+    "source": "opening-6.json"
+  },
+  {
+    "first_move": 17,
+    "reply": 11,
+    "source": "opening-7.json"
+  },
+  {
+    "first_move": 18,
+    "reply": 12,
+    "source": "opening-6.json"
+  },
+  {
+    "first_move": 19,
+    "reply": 13,
+    "source": "opening-1.json"
+  },
+  {
+    "first_move": 20,
+    "reply": 16,
+    "source": "opening-0.json"
+  },
+  {
+    "first_move": 21,
+    "reply": 17,
+    "source": "opening-1.json"
+  },
+  {
+    "first_move": 22,
+    "reply": 18,
+    "source": "opening-2.json"
+  },
+  {
+    "first_move": 23,
+    "reply": 17,
+    "source": "opening-1.json"
+  },
+  {
+    "first_move": 24,
+    "reply": 18,
+    "source": "opening-0.json"
+  }
+]
