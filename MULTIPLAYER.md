@@ -29,6 +29,18 @@ In four-player mode, after **any** first and second placements, the other three 
 
 This gives a losing equilibrium continuation for player 2 after every opening pair. The first moment of elimination is enough: player 2 can never return, and a profitable change by a player in the opposing coalition can only make that player win. The finite-rank argument above then gives an equilibrium in which player 2 loses. The certificate is `proofs/multiplayer/4-deny-2-openings.json`
 
+## Fixed openings that reduce to two survivors
+
+The solver can follow compulsory turns after each final placement and search once for equivalent duels. It compares the two surviving roles, pile heights, turn, and board symmetries. It replays every translated proof in the actual opening, including the compulsory turns and each legal final placement
+
+For four players, the fixed placements 24, 17, and 31 leave eight tactical denials and 11 distinct duels covering the other 38 legal last placements. The two earlier piles are removed in the first burst, so the surviving duel has more symmetry than the four-player placement order
+
+```sh
+python3 duel_openings.py 4 24 17 31 --directory search/center-duels --seconds 30
+```
+
+The search keeps a checkpoint for each duel. `PROVEN_FROM_PREFIX` means the last player can force victory after the specified earlier placements. `ROOT_DENIED` means a checked strategy from the empty board denies the last player a win. Uncovered placements leave the result `UNKNOWN`
+
 ## Extended opening searches
 
 Five further exact searches made 183,484,416 recursive visits in total without producing a new opening certificate. Visits include repeated states; this is not a count of distinct positions or a proof of impossibility
