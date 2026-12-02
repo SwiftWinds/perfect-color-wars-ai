@@ -11,6 +11,10 @@ permissions:
   contents: read
   pull-requests: write
 
+concurrency:
+  group: preview-link-${{ github.event.pull_request.number || github.event.check_run.pull_requests[0].number || github.event.check_run.head_sha }}
+  cancel-in-progress: false
+
 jobs:
   link:
     if: >-
@@ -40,7 +44,7 @@ jobs:
               const match = check.details_url?.match(/^https:\/\/dash\.cloudflare\.com\/492f729e28e01ed101f0fea3a8121abd\/workers\/services\/view\/perfect-color-wars-ai\/production\/previews\/([a-z0-9-]+)\/builds\/[a-f0-9-]+$/);
               if (!match) continue;
               const url = `https://${match[1]}-perfect-color-wars-ai.mateo-wang.workers.dev/`;
-              const response = await fetch(url);
+              const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 ColorWarsPreviewCheck' } });
               if (!response.ok || !(await response.text()).includes('Color Wars')) {
                 throw new Error(`Preview failed its public availability check: ${response.status}`);
               }
