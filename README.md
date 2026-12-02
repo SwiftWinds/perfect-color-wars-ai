@@ -120,7 +120,12 @@ I found existing games and AIs, but no verified published perfect solver for thi
 - [Gabriel-Dalton/colour-wars](https://github.com/Gabriel-Dalton/colour-wars): a close 5×5 implementation with starting threes, classic/open modes and multiplayer
 - [AliHamza16/color-wars](https://github.com/AliHamza16/color-wars): a C++ Chain Reaction variant with time-limited minimax and a heuristic evaluation
 - [Ahmad Syafiq’s 2025 paper](https://informatika.stei.itb.ac.id/~rinaldi.munir/Stmik/2024-2025/Makalah2025/Makalah-IF2211-Strategi-Algoritma-2025%20%2871%29.pdf), with [Java source](https://github.com/iammadsfq/Chain-Reaction-Game-13523135): a related 5×5 JindoBlu-inspired AI evaluated at depth five, not a perfect-play proof
+- [notshridhar/chain-reaction-ai](https://github.com/notshridhar/chain-reaction-ai): a two-player minimax/MCTS implementation with a heuristic evaluation; its empty-square moves and degree-based explosion thresholds differ from this game
 - [ArhabJahin/Color-Wars-Game](https://github.com/ArhabJahin/Color-Wars-Game): its README describes MCTS and reinforcement-learning components, rather than a solved-game result
 - [chenyu’s Color Wars variant](https://chenyu76.github.io/program/color_wars/index.html): explicitly based on JindoBlu’s minigame, with altered maps and player counts
 
 [Pascal Pons’s Connect Four series](https://blog.gamesolver.org/) supplied the requested inspiration. Proof-number search and independently replayable strategy certificates were the decisive additions for this game
+
+## Three- and four-player work
+
+See [MULTIPLAYER.md](MULTIPLAYER.md) for the separate multiplayer investigation, verified kingmaker positions and explicit remaining unknowns. These modes are not yet fully solved

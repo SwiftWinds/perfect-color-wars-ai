@@ -235,3 +235,9 @@ native/proof_number
 node_modules/
 dist/
 .wrangler/
+native/multiplayer
+native/equilibrium
+native/dfpn
+native/batch
+native/safety
+native/retained
