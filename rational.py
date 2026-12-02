@@ -4,7 +4,6 @@ Returns an outer bound on subgame-perfect winners. Bit 0 means unresolved or
 possibly infinite play, not a proved draw. A singleton player bit is a proof.
 """
 
-from functools import lru_cache
 import time
 
 
