@@ -64,6 +64,19 @@
 }
 .game-controls button:hover:not(:disabled){background:#414553}
 .game-controls button:disabled{opacity:.65}
+.sound-icon{
+  display:block;
+  width:24px;
+  height:24px;
+  margin:auto;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.8;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+#sound[aria-pressed="true"] .sound-muted,
+#sound[aria-pressed="false"] .sound-waves{display:none}
 @media(max-width:280px){.game-controls{grid-template-columns:repeat(2,1fr)}}
 dialog{border:0;border-radius:24px;width:calc(100% - 40px);max-width:370px;padding:30px;background:#ffebd0;color:#30313d;box-shadow:0 12px 60px #0003}dialog::backdrop{background:#24273399;backdrop-filter:blur(5px)}dialog h2{margin:0 0 8px;font-size:28px}dialog p{font-size:16px;line-height:1.5}dialog .close{position:absolute;right:12px;top:8px;background:none;border:0;font-size:30px;color:#78929b}dialog a{font-size:14px;color:#427581;display:block;margin-top:20px;text-underline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

@@ -54,7 +54,7 @@ function render() {
   $('turn-count').textContent = ended ? `${turnsSurvived(state.ply)} TURNS SURVIVED` : `TURN ${Math.floor(state.ply / 2) + 1}`;
   $('shell').classList.toggle('ai-turn', state.ply % 2 === 1 || ended === -1);
   $('undo').disabled = busy || history.length < 2;
-  $('sound').setAttribute('aria-pressed', String(sound)); $('sound').querySelector('span').textContent = sound ? 'Sound on' : 'Sound off';
+  $('sound').setAttribute('aria-pressed', String(sound));
   if (ended) {
     $('headline').textContent = ended === -1 ? 'Red takes the board' : 'You took the board';
     $('hint').textContent = '';
