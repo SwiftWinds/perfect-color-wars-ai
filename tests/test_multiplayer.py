@@ -42,6 +42,13 @@ class MultiplayerTests(unittest.TestCase):
         self.assertEqual(p.present(), {1, 3})
         self.assertEqual(p.turn, 3)
 
+    def test_large_cascade_preserves_every_pulse(self):
+        board = (cell(1, 3),) * 79 + (cell(3, 3), cell(2, 3))
+        p = MultiPosition(9, 3, board, turn=1, placed=3).play(0)
+        self.assertEqual(p.winner(), 1)
+        self.assertEqual(count(p.board[-1]), 12_873)
+        self.assertEqual(max(map(count, p.board)), 9_225_240)
+
     def test_native_transitions(self):
         exe = Path("native/multiplayer")
         if not exe.exists():

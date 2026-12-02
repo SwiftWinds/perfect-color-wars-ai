@@ -5,6 +5,7 @@ An unproved bounded search is UNKNOWN, never a loss or a draw.
 """
 
 from __future__ import annotations
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from functools import lru_cache
@@ -86,24 +87,24 @@ class MultiPosition:
             placed += 1
         else:
             b[move] = cell(self.turn, count(b[move]) + 1)
-            wave = [move] if count(b[move]) >= 4 else []
-            pulses = 0
+            wave = {move: 1} if count(b[move]) >= 4 else {}
             while wave:
-                following = []
-                for i in wave:
+                # A wave occupies a single checkerboard parity. Its sources
+                # clear without changing each other's counts.
+                incoming = Counter()
+                for i, pulses in wave.items():
                     for j in neighbors(self.width)[i]:
-                        b[j] = cell(self.turn, count(b[j]) + 1)
-                        if count(b[j]) >= 4:
-                            following.append(j)
+                        incoming[j] += pulses
                     b[i] = 0
-                    pulses += 1
-                    if pulses > 1_000_000:
-                        raise RuntimeError(
-                            "Reaction resource limit, not a terminal outcome"
-                        )
+                wave = {}
+                for j, pulses in incoming.items():
+                    previous = count(b[j])
+                    b[j] = cell(self.turn, previous + pulses)
+                    queued = pulses - max(0, 3 - previous)
+                    if queued > 0:
+                        wave[j] = queued
                 if len({owner(v) for v in b if v}) == 1:
                     break
-                wave = following
         turn = self.turn % self.players + 1
         if placed == self.players:
             present = {owner(v) for v in b if v}

@@ -163,3 +163,15 @@ These reusable endgames improve the search tools; they do not resolve either rem
 All explosions in a wave occupy one checkerboard parity, and all affected neighbors occupy the other. Sources therefore cannot change another source's count during the same wave. If a neighbor starts with `c` pieces and receives `k` increments, the next wave contains `max(0, k - max(0, 3 - c))` copies of that neighbor. The native solver stores the multiplicity and clears each source once. This preserves both the duplicate pulses and the board after each wave, including the point where the game tests for a winner
 
 This also gives the reason rotations and reflections preserve the reaction. The search keeps the same canonical keys and chooses their orientation by comparing cells until the first difference, then packs only that orientation
+
+The Python verifier uses arbitrary-precision pulse counts and preserves the full board after the final wave. Native search can settle a victory early. A cell emitting `r` pulses gives each neighbor at least `r - 3` pulses in the next wave. In a 7×7 board, 34 pulses guarantee that every square will be reached along a shortest path, so all remaining opponents will be eliminated. The same bound keeps the native counts within a byte for every supported board size
+
+Each move finishes after finitely many waves. An infinite reaction would have a cell that fires infinitely often. Every neighbor would then fire infinitely often or accumulate enough pulses to fire, so connectivity would force the reaction to reach every cell. The victory check ends the reaction when the last opposing cell is captured
+
+### A winner in every equilibrium must be able to force their own win
+
+With win-only preferences, an individual forced win gives that player a winning deviation whenever an equilibrium would make them lose. Conversely, build the set of positions where that player can force a win, starting with their terminal wins. Add their turns with any successor in the set and other turns with every successor in the set. In the remaining positions, the player cannot move into the winning set and the others can stay outside it
+
+Choose a subgame-perfect equilibrium in the game restricted to those remaining positions. If someone steps into the winning set, follow an equilibrium there, where the designated player always wins. No other player can benefit from moving into that set, and the designated player cannot reach it by deviating. This gives an equilibrium where the designated player loses or play continues without a winner. The existence of the restricted-game equilibrium follows from the reachability-game result of [Brihaye et al., Theorem 2.1](https://lmcs.episciences.org/790/pdf)
+
+A closed safety certificate can therefore rule out a winner in every equilibrium even when its strategy can repeat a position. A forced-win certificate or a closed safety certificate would settle who always wins. Finding all possible equilibrium outcomes still requires checking which other players can win and whether a draw is possible

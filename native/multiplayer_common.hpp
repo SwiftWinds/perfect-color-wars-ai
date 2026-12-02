@@ -79,7 +79,11 @@ State play(State s, int m) {
     ++s.b[m];
   } else {
     std::array<int, 81> counts{}, colors{};
-    std::array<uint64_t, 81> pulses{}, incoming{};
+    // Along a shortest path the pulse count drops by at most three each wave.
+    // This many pulses reach every cell. The remaining counts fit in a byte
+    // even if a cell receives pulses from all four neighbors on a 9×9 board.
+    const unsigned capture_all = 3 * (2 * (W - 1) - 1) + 1;
+    std::array<uint8_t, 81> pulses{}, incoming{};
     for (int i = 0; i < C; ++i) {
       counts[i] = count(s.b[i]);
       colors[i] = owner(s.b[i]);
@@ -99,21 +103,25 @@ State play(State s, int m) {
         for (int j : adj[i]) {
           if (!incoming[j])
             touched[touched_count++] = j;
-          if (incoming[j] > UINT64_MAX - pulses[i])
-            throw Timeout{};
           incoming[j] += pulses[i];
         }
         counts[i] = colors[i] = 0;
         pulses[i] = 0;
       }
+      bool captures_all = false;
       for (int index = 0; index < touched_count; ++index) {
         int j = touched[index];
         uint64_t increment = incoming[j];
         incoming[j] = 0;
         uint64_t until_three = counts[j] < 3 ? 3 - counts[j] : 0;
         if (increment > until_three) {
+          const unsigned queued = increment - until_three;
+          if (queued >= capture_all) {
+            captures_all = true;
+            break;
+          }
           following[following_count++] = j;
-          pulses[j] = increment - until_three;
+          pulses[j] = queued;
         }
         // Values beyond 3 are interchangeable until this cell is cleared.
         counts[j] = increment > until_three ? 4 : counts[j] + int(increment);
@@ -122,7 +130,7 @@ State play(State s, int m) {
       unsigned alive = 0;
       for (int i = 0; i < C; ++i)
         if (counts[i]) alive |= 1 << (colors[i] - 1);
-      if (alive && !(alive & (alive - 1))) {
+      if (captures_all || (alive && !(alive & (alive - 1)))) {
         s.winner = s.turn;
         s.b.fill(0);
         break;
