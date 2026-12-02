@@ -28,6 +28,8 @@ npm run dev
 
 Cloudflare Workers Builds deploys pushes to `main` from this repository. The build command is `npm test && npm run build` and the deploy command is `npx wrangler deploy`. The Worker is `perfect-color-wars-ai` in the `happymvw@gmail.com` Cloudflare account, and serves `colorwars.mateowang.dev`. Non-production branches and pull requests receive Cloudflare previews. Cloudflare runs the proof and record tests before deploying each change
 
+Preview builds run `npx wrangler preview`; keep the `previews` block in `wrangler.jsonc` so new branches inherit this configuration. Preview deployments leave the production game unchanged
+
 `npm test` independently verifies all 8,745 strategy positions with the browser engine and plays all 25 openings. The build copies the proof book directly, so it cannot drift from the solver's committed certificate. Personal survival records are stored only in the player's browser; a turn is one human move, including the opening placement
 
 ## What was proved
