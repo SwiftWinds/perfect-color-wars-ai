@@ -65,12 +65,13 @@ struct Search {
   std::vector<ProofNode> proof;
   std::unordered_map<Key, int, Hash> proof_index;
   uint64_t nodes = 0, hits = 0;
+  uint64_t bound_revision = 0;
 
   Search(int bits) : capacity(size_t(1) << bits) {
     table.reserve(std::min(capacity, size_t(1000000)));
     bounds.reserve(100000);
   }
-  Metrics get(const State &s, int depth) {
+  Metrics get(const State &s, int depth, const Key *known_key = nullptr) {
     if (s.winner)
       return GOAL & (1 << (s.winner - 1)) ? Metrics{0, INF} : Metrics{INF, 0};
     unsigned present = 0;
@@ -81,7 +82,31 @@ struct Search {
       return {INF, 0};
     if (!depth)
       return {INF, INF};
-    auto k = cache_canonical(s, depth).key, base = k;
+    auto k = known_key ? *known_key : cache_canonical(s, depth).key;
+    auto solved = get_bound(k, depth);
+    if (!solved.pn || !solved.dn)
+      return solved;
+    auto it = table.find(k);
+    if (it != table.end()) {
+      ++hits;
+      return it->second.m;
+    }
+    int a = 8, b = 8;
+    for (int i = 0; i < C; i++)
+      if (s.b[i]) {
+        int v = 8 + count(s.b[i]) * count(s.b[i]);
+        if (GOAL & (1 << (owner(s.b[i]) - 1)))
+          a += v;
+        else
+          b += v;
+      }
+    if (s.placed == N && !(present & ~GOAL))
+      return {1, 512};
+    return {uint64_t(std::clamp(64 * b / a, 1, 512)),
+            uint64_t(std::clamp(64 * a / b, 1, 512))};
+  }
+  Metrics get_bound(const Key &key, int depth) {
+    auto base = key;
     base.meta &= ~uint32_t(1023);
     auto bi = bounds.find(base);
     if (bi != bounds.end()) {
@@ -94,28 +119,7 @@ struct Search {
         return {INF, 0};
       }
     }
-    auto it = table.find(k);
-    if (it != table.end()) {
-      ++hits;
-      return it->second.m;
-    }
-    unsigned alive = 0;
-    int a = 8, b = 8;
-    for (int i = 0; i < C; i++)
-      if (s.b[i]) {
-        alive |= 1 << (owner(s.b[i]) - 1);
-        int v = 8 + count(s.b[i]) * count(s.b[i]);
-        if (GOAL & (1 << (owner(s.b[i]) - 1)))
-          a += v;
-        else
-          b += v;
-      }
-    if (s.placed == N && !(alive & ~GOAL))
-      return {1, 512};
-    if (s.placed == N && !(alive & GOAL))
-      return {512, 1};
-    return {uint64_t(std::clamp(64 * b / a, 1, 512)),
-            uint64_t(std::clamp(64 * a / b, 1, 512))};
+    return {};
   }
   void put(const Key &k, Metrics m, int best) {
     if (table.find(k) == table.end() &&
@@ -127,28 +131,31 @@ struct Search {
       base.meta &= ~uint32_t(1023);
       auto &b = bounds[base];
       int d = k.meta & 1023;
-      if (!m.pn)
-        b.win = std::min(b.win, d);
-      if (!m.dn)
-        b.fail = std::min(b.fail, d);
+      auto &limit = !m.pn ? b.win : b.fail;
+      if (d < limit) {
+        limit = d;
+        ++bound_revision;
+      }
       if (b.win <= 1000 && b.fail <= 1000)
         throw std::logic_error("Contradictory solved horizons");
     }
   }
-  Metrics search(const State &s, int depth, uint64_t tp, uint64_t td) {
+  Metrics search(const State &s, int depth, uint64_t tp, uint64_t td,
+                 const Canon *known_canon = nullptr) {
     if ((++nodes & 1023) == 0 && Clock::now() >= deadline)
       throw Timeout{};
-    Metrics cur = get(s, depth);
+    Metrics cur = get(s, depth, known_canon ? &known_canon->key : nullptr);
     if (!cur.pn || !cur.dn || (tp < INF && cur.pn >= tp) ||
         (td < INF && cur.dn >= td) || (cur.pn == INF && cur.dn == INF))
       return cur;
-    auto canon = cache_canonical(s, depth);
+    auto canon = known_canon ? *known_canon : cache_canonical(s, depth);
     auto k = canon.key;
     bool any = CONTROL & (1 << (s.turn - 1));
     struct Child {
       int move, score;
       State s;
       Metrics m;
+      Canon canon;
     };
     std::vector<Child> children;
     unsigned alive = 0;
@@ -164,13 +171,17 @@ struct Search {
     unsigned terminal_seen = 0;
     for (int m : moves(s)) {
       State t = play(s, m);
+      Canon child_canon{};
       if (t.winner) {
         unsigned bit = 1 << t.winner;
         if (terminal_seen & bit)
           continue;
         terminal_seen |= bit;
-      } else if (!unique.insert(cache_canonical(t, depth - 1).key).second)
-        continue;
+      } else {
+        child_canon = cache_canonical(t, depth - 1);
+        if (!unique.insert(child_canon.key).second)
+          continue;
+      }
       int score = 0;
       for (int i = 0; i < C; i++)
         if (t.b[i])
@@ -195,7 +206,8 @@ struct Search {
         if (ally == 1)
           score += 5000;
       }
-      children.push_back({m, score, t, get(t, depth - 1)});
+      children.push_back({m, score, t, get(t, depth - 1, &child_canon.key),
+                          child_canon});
     }
     std::stable_sort(
         children.begin(), children.end(),
@@ -241,10 +253,19 @@ struct Search {
       uint64_t cd =
           any ? (td == INF ? INF : std::min(INF, td - cur.dn + c.m.dn))
               : std::min(td, second + 1);
-      c.m = search(c.s, depth - 1, cp, cd);
-      for (size_t i = 0; i < children.size(); i++)
-        if (int(i) != best)
-          children[i].m = get(children[i].s, depth - 1);
+      auto revision = bound_revision;
+      c.m = search(c.s, depth - 1, cp, cd, &c.canon);
+      // Children have distinct keys at this depth. A descent can affect a
+      // sibling only by proving a new bound at a smaller remaining depth.
+      if (revision != bound_revision && depth > 1)
+        for (size_t i = 0; i < children.size(); i++) {
+          auto &sibling = children[i];
+          if (int(i) == best || !sibling.m.pn || !sibling.m.dn)
+            continue;
+          auto solved = get_bound(sibling.canon.key, depth - 1);
+          if (!solved.pn || !solved.dn)
+            sibling.m = solved;
+        }
     }
   }
   bool opponent_proof = false;
