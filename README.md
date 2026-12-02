@@ -30,6 +30,8 @@ Cloudflare Workers Builds deploys pushes to `main` from this repository. The bui
 
 Preview builds run `npx wrangler preview`; keep the `previews` block in `wrangler.jsonc` so new branches inherit this configuration. Preview deployments leave the production game unchanged
 
+Cloudflare's GitHub app posts its build status and a direct preview link on each pull request. The comment can appear after the build check finishes; no deployment workflow or Cloudflare secret is needed in GitHub Actions
+
 `npm test` independently verifies all 8,745 strategy positions with the browser engine and plays all 25 openings. The build copies the proof book directly, so it cannot drift from the solver's committed certificate. Personal survival records are stored only in the player's browser; a turn is one human move, including the opening placement
 
 ## What was proved
