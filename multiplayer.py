@@ -222,6 +222,58 @@ def solve_dfpn(
     return json.loads(result.stdout)
 
 
+def solve_retained(
+    position,
+    target,
+    directory,
+    seconds=30,
+    depth=256,
+    table_bits=23,
+    import_cache=None,
+    import_executable=None,
+):
+    """Retain every visited state and verify any completed terminal/safety proof."""
+    if target not in range(1, position.players + 1):
+        raise ValueError("Target must identify an existing player")
+    if bool(import_cache) != bool(import_executable):
+        raise ValueError("Import needs both the checkpoint and its original executable")
+    directory = Path(directory).resolve()
+    command = [
+        str(Path(__file__).resolve().parent / "native" / "retained"),
+        str(seconds),
+        str(depth),
+        str(table_bits),
+        str(target),
+        str(directory),
+    ]
+    if import_cache:
+        command.extend((str(import_cache), str(import_executable)))
+    try:
+        run = subprocess.run(
+            command,
+            input=position.wire(),
+            text=True,
+            capture_output=True,
+            timeout=seconds + 300,
+            check=True,
+        )
+    except subprocess.TimeoutExpired:
+        return {"status": "UNKNOWN", "reason": "external wall-clock limit"}
+    events = [json.loads(line) for line in run.stdout.splitlines()]
+    result = events[-1]
+    result["cache_directory"] = str(directory)
+    if result["status"] in ("PROVEN", "DENIED"):
+        proof = json.loads((directory / "proof.json").read_text())
+        if result["status"] == "PROVEN":
+            checked = verify_coalition(position, proof, {target}, {target})
+        else:
+            from safety import verify_safety
+
+            checked = verify_safety(position, proof, target)
+        result.update(checked)
+    return result
+
+
 def verify_coalition(position, proof, controllers, goals):
     """Independent, complete check of a finite winning strategy DAG."""
     contexts = {}
@@ -277,10 +329,15 @@ def main():
     parser.add_argument("--seconds", type=float, default=30)
     parser.add_argument("--depth", type=int, default=96)
     parser.add_argument("--max-nodes", type=int, default=1_000_000)
-    parser.add_argument("--method", choices=("graph", "dfpn"), default="graph")
+    parser.add_argument(
+        "--method", choices=("graph", "dfpn", "retained"), default="graph"
+    )
     parser.add_argument("--table-bits", type=int, default=20)
     parser.add_argument("--bidirectional", action="store_true")
     parser.add_argument("--certificate", type=Path)
+    parser.add_argument("--cache-directory", type=Path)
+    parser.add_argument("--import-cache", type=Path)
+    parser.add_argument("--import-executable", type=Path)
     args = parser.parse_args()
     if args.case:
         from rational import verify
@@ -318,6 +375,28 @@ def main():
     if args.moves:
         for m in args.moves.split(","):
             p = p.play(int(m))
+    if args.method == "retained":
+        if (
+            args.equilibrium
+            or args.deny
+            or args.certificate
+            or not args.cache_directory
+        ):
+            parser.error(
+                "retained search needs --cache-directory and writes its own proof.json"
+            )
+        result = solve_retained(
+            p,
+            args.target,
+            args.cache_directory,
+            args.seconds,
+            args.depth,
+            args.table_bits,
+            args.import_cache,
+            args.import_executable,
+        )
+        print(json.dumps(result))
+        return
     if args.equilibrium:
         result = solve_equilibrium(
             p, args.target, args.seconds, args.depth, args.max_nodes, args.certificate

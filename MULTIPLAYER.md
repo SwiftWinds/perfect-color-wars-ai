@@ -123,3 +123,17 @@ python3 opening_search.py --players 4 --target 4 --directory ../opening-runs/fou
 Repeating a command resumes its saved cache, completed jobs and queue position. Checkpoints are written atomically and reject a different executable, rule configuration or opening manifest. Keep the executable used to create a checkpoint if rebuilding the code; `--executable` selects that preserved copy. Each completed result is replayed by the Python verifier before it is recorded as verified
 
 The separate `safety.py` verifier can also check a closed strategy that prevents a target from winning without assuming that the other players eventually finish the game. It accepts explicit cycles and the invariant that an eliminated player cannot return. Its result distinguishes a proof of termination from a strategy that only prevents the target's victory
+
+## Retained-cache search
+
+The `retained` method keeps all visited search entries up to the chosen capacity, reuses equivalent endgames after player elimination and writes resumable checkpoints. It returns `PROVEN` only after replaying a target's forced-win proof, or `DENIED` only after replaying a strategy that prevents that target from winning. A denial can end at an eliminated target without claiming which survivor eventually wins
+
+```sh
+make native/retained
+python3 multiplayer.py --players 3 --target 3 --method retained --cache-directory ../retained-three --seconds 600 --depth 256 --table-bits 23
+python3 multiplayer.py --players 4 --target 4 --method retained --cache-directory ../retained-four --seconds 600 --depth 256 --table-bits 23
+```
+
+Repeat the same command to resume. Increase `--table-bits` if the cache reaches its entry limit. The saved cache is bound to its executable, starting position, player configuration and depth; unrelated caches are rejected. Successful certificates are written to `proof.json` inside the cache directory and checked independently by Python before the command reports its result
+
+The solver also accepts `--import-cache` with an existing opening-batch `checkpoint.bin` and `--import-executable` with the exact batch executable that produced it. Imported completed proofs remain valid; unresolved estimates from the older terminal-only objective are reopened as necessary for elimination-based denial
