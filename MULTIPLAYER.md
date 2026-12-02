@@ -175,3 +175,16 @@ With win-only preferences, an individual forced win gives that player a winning 
 Choose a subgame-perfect equilibrium in the game restricted to those remaining positions. If someone steps into the winning set, follow an equilibrium there, where the designated player always wins. No other player can benefit from moving into that set, and the designated player cannot reach it by deviating. This gives an equilibrium where the designated player loses or play continues without a winner. The existence of the restricted-game equilibrium follows from the reachability-game result of [Brihaye et al., Theorem 2.1](https://lmcs.episciences.org/790/pdf)
 
 A closed safety certificate can therefore rule out a winner in every equilibrium even when its strategy can repeat a position. A forced-win certificate or a closed safety certificate would settle who always wins. Finding all possible equilibrium outcomes still requires checking which other players can win and whether a draw is possible
+
+### Check equilibria when board positions repeat
+
+The explicit graph solver follows the reachable positions and reports which outcomes are possible, excluded, or still unknown under win-only preferences. Outcome 0 is an infinite game. It appears under `possible` only when the solver finds a closed draw continuation and checks that no player can improve by deviating
+
+The solver tests off-path responses as well as play along the chosen strategy. For each outcome it removes positions where the mover can insist on their own win, then removes positions without a continuation that keeps the same outcome and reaches the claimed winner or repeats indefinitely. This is the [Remove-Adjust procedure for Boolean payoffs](https://arxiv.org/abs/1806.05544) specialized to terminal-win games. A profitable departure must end in a win in finitely many moves, so checking finite departures suffices here
+
+```sh
+python3 equilibrium_graph.py --players 3 --max-states 100000 --seconds 15 --certificate three-arena.json
+python3 equilibrium_graph.py --players 3 --verify three-arena.json
+```
+
+The verifier replays every recorded edge and checks every expanded legal move list. When expansion reaches a limit, the solver checks its conclusions both with the omitted states available as possible outcomes and with those states unavailable as proof support. Any gap appears under `unknown`. The starting positions still have unresolved outcomes
