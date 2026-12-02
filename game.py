@@ -1,7 +1,3 @@
-from perfect_set import PerfectSet
-from perfect_dict import PerfectDict
-
-
 class GameOverException(Exception):
     """Exception raised when the game is over (no more valid moves available)."""
 
@@ -36,8 +32,10 @@ INITIAL_MAX_UNDO_DEPTH = 1000
 class Game:
     def __init__(self):
         self._board = [0] * 25  # Initialize 5x5 board with zeros
-        self._player_1_territory = PerfectSet()
-        self._player_2_territory = PerfectSet()
+        # Insertion-ordered keys keep the most recently claimed cell first
+        # when enumerating legal moves.
+        self._player_1_territory = {}
+        self._player_2_territory = {}
         self._undo_board_steps = [None] * INITIAL_MAX_UNDO_DEPTH
         self.turn_count = 0  # opening phase and side to move
 
@@ -51,8 +49,8 @@ class Game:
         if self.turn_count == 1:
             return [i for i in range(25) if self._board[i] == 0]
         if self.is_player_1_turn():
-            return tuple(self._player_1_territory)
-        return tuple(self._player_2_territory)
+            return tuple(reversed(self._player_1_territory))
+        return tuple(reversed(self._player_2_territory))
 
     @increment_turn
     def play(self, move):
@@ -68,7 +66,7 @@ class Game:
             multiplier = 1 if self.is_player_1_turn() else -1
             if self.turn_count == len(self._undo_board_steps):
                 print(f"WARNING: Resizing undo board steps to {self.turn_count + 1}")
-                self._undo_board_steps.append(PerfectDict())
+                self._undo_board_steps.append({})
             elif self.turn_count > len(self._undo_board_steps):
                 raise ValueError(
                     "Undo steps somehow exceeded max undo depth and we didn't automatically resize"
@@ -95,7 +93,7 @@ class Game:
     def unplay(self):
         if self.turn_count == 0:
             raise ValueError("No move to undo.")
-        for i, old_value in self._undo_board_steps[self.turn_count - 1].items():
+        for i, old_value in reversed(self._undo_board_steps[self.turn_count - 1].items()):
             self._set(i, old_value, track=False)
 
     def is_player_1_turn(self):
@@ -109,7 +107,7 @@ class Game:
     def _prepare_undo_board_steps(self):
         if self.turn_count == len(self._undo_board_steps):
             print(f"WARNING: Resizing undo board steps to {self.turn_count + 1}")
-            self._undo_board_steps.append(PerfectDict())
+            self._undo_board_steps.append({})
         elif self.turn_count > len(self._undo_board_steps):
             raise ValueError(
                 "Undo steps somehow exceeded max undo depth and we didn't automatically resize"
@@ -119,7 +117,7 @@ class Game:
 
     def _track(self, i, old_value, new_value):
         if self._undo_board_steps[self.turn_count] is None:
-            self._undo_board_steps[self.turn_count] = PerfectDict()
+            self._undo_board_steps[self.turn_count] = {}
         return_to_value = self._undo_board_steps[self.turn_count].get(i, None)
 
         # Case 1: No edits tracked yet (returnToValue is None)
@@ -132,14 +130,14 @@ class Game:
 
     def _update_territories(self, i, old_value, new_value):
         if new_value == 0:
-            self._player_1_territory.remove(i)
-            self._player_2_territory.remove(i)
+            self._player_1_territory.pop(i, None)
+            self._player_2_territory.pop(i, None)
         elif old_value >= 0 and new_value < 0:
-            self._player_1_territory.remove(i)
-            self._player_2_territory.add(i)
+            self._player_1_territory.pop(i, None)
+            self._player_2_territory[i] = None
         elif old_value <= 0 and new_value > 0:
-            self._player_2_territory.remove(i)
-            self._player_1_territory.add(i)
+            self._player_2_territory.pop(i, None)
+            self._player_1_territory[i] = None
 
     def _set(self, i, new_value, track=True):
         old_value = self._board[i]
