@@ -37,10 +37,6 @@ struct Search {
       return DUAL ? Metrics{INF, INF} : Metrics{INF, 0};
     auto k = canonical(s, depth).key;
     auto &e = table[Hash{}(k) & (table.size() - 1)];
-    if (e.valid && e.key == k) {
-      ++hits;
-      return e.m;
-    }
     auto base = k;
     base.meta &= ~uint32_t(1023);
     auto &bnd = bounds[Hash{}(base) & (bounds.size() - 1)];
@@ -53,6 +49,11 @@ struct Search {
         ++hits;
         return {INF, 0};
       }
+    }
+    // Solved bounds take precedence over older estimates for this horizon.
+    if (e.valid && e.key == k) {
+      ++hits;
+      return e.m;
     }
     unsigned alive = 0;
     for (int i = 0; i < C; i++)
@@ -99,7 +100,10 @@ struct Search {
     if ((++nodes & 1023) == 0 && Clock::now() >= deadline)
       throw Timeout{};
     Metrics cur = get(s, depth);
-    if (!cur.pn || !cur.dn || cur.pn >= tp || cur.dn >= td)
+    if (!cur.pn || !cur.dn ||
+        (DUAL ? ((tp < INF && cur.pn >= tp) || (td < INF && cur.dn >= td) ||
+                 (cur.pn == INF && cur.dn == INF))
+              : (cur.pn >= tp || cur.dn >= td)))
       return cur;
     auto canon = canonical(s, depth);
     auto k = canon.key;
@@ -162,16 +166,36 @@ struct Search {
       }
       cur = any ? Metrics{mn, sum} : Metrics{sum, mn};
       put(k, cur, SYM[canon.symmetry][children[best].move]);
-      if (!cur.pn || !cur.dn || cur.pn >= tp || cur.dn >= td)
+      if (!cur.pn || !cur.dn ||
+          (DUAL ? ((tp < INF && cur.pn >= tp) || (td < INF && cur.dn >= td) ||
+                   (cur.pn == INF && cur.dn == INF))
+                : (cur.pn >= tp || cur.dn >= td)))
         return cur;
+      // One goal may be horizon-blocked while its opposite is still provable.
+      // Do not select an already solved child merely because all primary
+      // proof numbers are infinite.
+      if (DUAL && mn == INF) {
+        uint64_t alternative = INF;
+        int selected = -1;
+        for (size_t i = 0; i < children.size(); ++i) {
+          uint64_t value = any ? children[i].m.dn : children[i].m.pn;
+          if (value && value < alternative) {
+            alternative = value;
+            selected = int(i);
+          }
+        }
+        if (selected < 0)
+          throw std::logic_error("No child for a finite opposite proof");
+        best = selected;
+      }
       auto &c = children[best];
       uint64_t cp =
-          any ? std::min(tp, second + 1) : std::min(INF, tp - cur.pn + c.m.pn);
+          any ? std::min(tp, second + 1)
+              : (DUAL && tp == INF ? INF : std::min(INF, tp - cur.pn + c.m.pn));
       uint64_t cd =
-          any ? std::min(INF, td - cur.dn + c.m.dn) : std::min(td, second + 1);
+          any ? (DUAL && td == INF ? INF : std::min(INF, td - cur.dn + c.m.dn))
+              : std::min(td, second + 1);
       c.m = search(c.s, depth - 1, cp, cd);
-      // Refresh transposed siblings so every threshold uses their latest
-      // bounds.
     }
   }
   bool opponent_proof = false;
@@ -184,6 +208,13 @@ struct Search {
       int id = proof.size();
       proof.push_back({s, {}});
       return {id, 0};
+    }
+    auto base = canonical(s, 0).key;
+    const auto &known = bounds[Hash{}(base) & (bounds.size() - 1)];
+    if (known.valid && known.key == base) {
+      int solved_depth = opponent_proof ? known.fail : known.win;
+      if (solved_depth <= bound)
+        bound = solved_depth;
     }
     auto canon = canonical(s, bound);
     auto found = proof_index.find(canon.key);
@@ -205,6 +236,17 @@ struct Search {
       auto it = std::find(legal.begin(), legal.end(), e.best);
       if (it != legal.end())
         std::iter_swap(legal.begin(), it);
+    }
+    // A transposed proof may be shallower than the current call. Prefer its
+    // already-proved child instead of searching an unrelated move first.
+    if (any) {
+      for (size_t i = 0; i < legal.size(); ++i) {
+        auto metrics = get(play(canon.s, legal[i]), bound - 1);
+        if ((opponent_proof ? metrics.dn : metrics.pn) == 0) {
+          std::swap(legal[0], legal[i]);
+          break;
+        }
+      }
     }
     for (int m : legal) {
       auto child = play(canon.s, m);

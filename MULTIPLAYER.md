@@ -7,13 +7,15 @@ The three- and four-player modes are **not fully solved** by this branch. The st
 Both modes use the observed 7×7 board, initial threes, ordered explosion waves and elimination with skipped turns
 
 - Three players: players 1 and 2 cannot guarantee their own victory against coordinated opponents; player 3 is unresolved
-- Four players: players 1 and 2 cannot guarantee their own victory against coordinated opponents; players 3 and 4 are unresolved
+- Four players: players 1, 2 and 3 cannot guarantee their own victory against coordinated opponents; player 4 is unresolved
 
 “Cannot guarantee” does **not** mean “always loses under selfish perfect play.” It means the other players have a checked strategy that forces somebody else to win. The proof files cover every legal response from the player being denied victory
 
-The three-player denial proofs contain 4,553 and 8,422 checked nodes. The four-player proofs contain 5,194 and 3,338 checked nodes
+The three-player denial proofs contain 4,553 and 8,422 checked nodes. The four-player proofs contain 5,194, 3,338 and 4,825 checked nodes
 
 The search uses exact proof-number search with full state keys, square symmetries, explicit coalition membership, turn skipping and depth-indexed transpositions. Resource limits return `UNKNOWN`; they never become losses or draws. Individual runs explored up to roughly 13 million logical nodes without completing the equilibrium classification
+
+The player-3 four-player denial is verified from the empty board with a bound of 258 plies, including the first two placements. Its certificate is `proofs/multiplayer/4-deny-3.json`
 
 ## Extended opening searches
 

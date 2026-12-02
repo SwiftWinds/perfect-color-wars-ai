@@ -201,6 +201,26 @@ class DepthFirstSearchTests(unittest.TestCase):
                         )
                         self.assertLessEqual(checked["plies_bound"], depth)
 
+    def test_opposite_proof_survives_horizon_blocked_goal(self):
+        # Player 2 cannot win in this horizon, but player 1 can force a win
+        # in three plies. A blocked player-2 branch must not stop both searches.
+        position = MultiPosition(3, 2, (0, 18, 25, 10, 17, 0, 0, 9, 9), 1, 2)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "proof.json"
+            result = solve_dfpn(
+                position,
+                {2},
+                {2},
+                seconds=3,
+                depth=3,
+                table_bits=10,
+                certificate=path,
+                bidirectional=True,
+            )
+            self.assertEqual(result["status"], "OPPONENT_PROVEN")
+            checked = verify_coalition(position, json.loads(path.read_text()), {1}, {1})
+            self.assertEqual(checked["plies_bound"], 3)
+
     def test_frontier_preserves_unplaced_players(self):
         from rational import analyze, verify
 
