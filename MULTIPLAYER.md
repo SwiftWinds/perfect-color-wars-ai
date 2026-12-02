@@ -9,7 +9,9 @@ Both modes use the observed 7×7 board, initial threes, ordered explosion waves 
 - Three players: players 1 and 2 cannot guarantee their own victory against coordinated opponents; player 3 is unresolved
 - Four players: players 1, 2 and 3 cannot guarantee their own victory against coordinated opponents; player 4 is unresolved
 
-“Cannot guarantee” does **not** mean “always loses under selfish perfect play.” It means the other players have a checked strategy that forces somebody else to win. The proof files cover every legal response from the player being denied victory
+Each denial also proves there is a subgame-perfect equilibrium in which somebody else wins, assuming players prefer their own win and are indifferent among all other outcomes. So if anybody wins in every equilibrium, it can only be player 3 in the three-player game or player 4 in the four-player game. Whether either does remains unresolved
+
+The implication uses the finite rank of the checked coalition strategy. For each subgame reached by the strategy, choose equilibrium continuations by induction on that rank. Outside the coalition, every move admits a coalition-winning continuation. Inside the coalition, start with its certified move and switch to an alternative only if its continuation wins for the mover, who is also in the coalition. Fill the other subgames with any equilibrium. Such equilibria exist by [Brihaye et al., Theorem 2.1](https://lmcs.episciences.org/790/pdf), since preferring a faster own win refines the win-only preference. The resulting equilibrium winner belongs to the coalition, though the proof does not identify that winner
 
 The three-player denial proofs contain 4,553 and 8,422 checked nodes. The four-player proofs contain 5,194, 3,338 and 4,825 checked nodes
 

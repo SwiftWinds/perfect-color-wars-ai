@@ -19,9 +19,17 @@ def main():
                 checked = verify_coalition(
                     MultiPosition.initial(n), proof, others, others
                 )
-                players[target] = {"can_guarantee_own_win": False, **checked}
+                players[target] = {
+                    "can_guarantee_own_win": False,
+                    "wins_in_every_equilibrium": False,
+                    "some_equilibrium_winner_is_in": sorted(others),
+                    **checked,
+                }
             else:
-                players[target] = {"can_guarantee_own_win": "unresolved"}
+                players[target] = {
+                    "can_guarantee_own_win": "unresolved",
+                    "wins_in_every_equilibrium": "unresolved",
+                }
         path = directory / f"kingmaker-{n}.json"
         case = json.loads(path.read_text())
         p = MultiPosition.initial(n)
