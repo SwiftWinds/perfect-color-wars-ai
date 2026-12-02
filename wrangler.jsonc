@@ -3,5 +3,6 @@
   "name": "perfect-color-wars-ai",
   "account_id": "492f729e28e01ed101f0fea3a8121abd",
   "compatibility_date": "2026-12-02",
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist" },
+  "previews": {}
 }
