@@ -328,6 +328,29 @@ class RationalOutcomeTests(unittest.TestCase):
             [tuple(v) for v in fixture["after"]],
         )
 
+    def test_live_multiplayer_openings_and_reactions(self):
+        fixture = json.loads(Path("fixtures/live-multiplayer-3.5.1.json").read_text())
+
+        def board(rows):
+            return tuple(
+                0 if value == ".." else cell(int(value[0]), int(value[1]))
+                for row in rows
+                for value in row.split()
+            )
+
+        for match in fixture["matches"]:
+            with self.subTest(players=match["players"]):
+                position = MultiPosition.initial(match["players"])
+                for move in match["opening_and_moves"]:
+                    position = position.play(move)
+                self.assertEqual(position.turn, match["actor"])
+                self.assertEqual(position.board, board(match["before"]))
+                if match["players"] == 4:
+                    self.assertNotIn(17, position.moves())
+                following = position.play(match["move"])
+                self.assertEqual(following.board, board(match["after"]))
+                self.assertEqual(following.turn, match["next_actor"])
+
     def test_reachable_kingmakers_and_all_choices(self):
         from rational import verify
 

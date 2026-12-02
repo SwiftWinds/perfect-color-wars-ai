@@ -4,7 +4,12 @@ The three- and four-player modes are **not fully solved** by this branch. The st
 
 ## What is proved from an empty board
 
-Both modes use the observed 7×7 board, initial threes, ordered explosion waves and elimination with skipped turns
+Both modes use a 7×7 board, initial threes, orthogonal explosion waves and elimination with skipped turns
+
+These rules were checked live in [JindoBlu’s app](https://apps.apple.com/us/app/1-2-3-4-player-games/id1635978552), version 3.5.1 (build 2593), using both local multiplayer modes. [The fixture](fixtures/live-multiplayer-3.5.1.json) records the move histories and all 49 squares before and after each test
+
+- **Three players.** The overlapping chain reaction matched the repeated-pulse model on every square. Clearing each square once differs at four squares. Subtracting four differs at five
+- **Four players.** The first player’s center explosion captured both adjacent starting piles. Both players were skipped and the fourth player took the next turn. Tapping an opponent’s pile before the explosion left the board and turn intact
 
 - Three players: players 1 and 2 cannot guarantee their own victory against coordinated opponents. Player 3 wins in at least one subgame-perfect equilibrium
 - Four players: players 1, 2 and 3 cannot guarantee their own victory against coordinated opponents. Player 4 wins in at least one subgame-perfect equilibrium
