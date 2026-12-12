@@ -6,7 +6,7 @@ import {
 import {
   analysisCache, analysisKey, continuation, replyBatches, resumeAnalysis, searchProof
 } from './analysis-cache.mjs';
-import { perfectReply } from './perfect.mjs';
+import { perfectBookMove, perfectReply, provenReplies } from './perfect.mjs';
 import { readRecords, recordRound, turnsSurvived } from './records.mjs';
 import { initial, winner, legal, play, aiMove, adjacent } from './game.mjs';
 const $ = id => document.getElementById(id);
@@ -27,9 +27,7 @@ let showMove = storage.get('colorwars-best-move') === 'true';
 let perfect = storage.get('colorwars-perfect') === 'true';
 let solving;
 const winLimits = [];
-// Only reuse proofs produced by the running engine. Local storage also
-// holds estimates and user-editable results from previous sessions.
-const liveMates = new WeakSet();
+const replies = provenReplies();
 let sound = storage.get('colorwars-sound') !== 'false', audio;
 let roundId = crypto.randomUUID(), records = readRecords(storage.get('colorwars-records'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -195,34 +193,39 @@ async function solveTurn(token) {
   // A win must get closer after each move and reply, even if we switch
   // between proofs. A sole unrefuted move inherits the previous guarantee.
   const limit = (winLimits[ply - 2] ?? Infinity) - 2;
-  const ready = cache.read(analysisKey(state, second));
-  if (liveMates.has(ready) && legal(state).includes(ready.move)) {
-    if (ready.mate < 0) winLimits[ply] = -2 * ready.mate - 1;
-    return ready.move;
-  }
+  // Already covered defenses must never start another search or flash
+  // the solving indicator. Still record the tighter count for this branch.
+  const ready = replies.find(state, limit) ?? perfectBookMove(state, book, history[1], limit);
+  if (ready) return playProof(ready, limit);
   const job = solving = new AbortController();
   render();
   try {
     const answer = await perfectReply(state, book, history[1], limit, job.signal, visits => {
       const checked = visits < 1e9 ? (visits / 1e6).toFixed(1) + 'M' : (visits / 1e9).toFixed(1) + 'B';
       $('headline').textContent = 'Solving · ' + checked + ' checked';
-    });
+    }, replies.remember);
     if (token !== generation) return;
     if (!answer) return computerMove(); // The player switched Perfect AI off.
-    winLimits[ply] = answer.rank || limit;
-    if (answer.mate || Number.isFinite(winLimits[ply])) {
-      const result = answer.mate ? { mate: answer.mate, move: answer.move }
-        : { bound: -Math.ceil(winLimits[ply] / 2), move: answer.move };
-      if (result.mate) liveMates.add(result);
-      analysis = cache.record(analysisKey(state, second), result);
-    }
-    return answer.move;
+    return playProof(answer, limit);
   } finally {
     if (solving === job) {
       solving = undefined;
       render();
     }
   }
+}
+function playProof({ move, rank, mate }, limit) {
+  winLimits[state.ply] = rank || limit;
+  if (mate || Number.isFinite(winLimits[state.ply])) {
+    const id = analysisKey(state, second);
+    const result = mate ? { mate, move } : { bound: -Math.ceil(winLimits[state.ply] / 2), move };
+    replies.remember(id, result);
+    const best = cache.record(id, result);
+    // Only carry a guarantee that belongs to the move actually played.
+    analysis = best.move === move ? best : result;
+    displayEvaluation();
+  }
+  return move;
 }
 async function humanMove(move) {
   if (busy || !humanTurn() || !legal(state).includes(move)) return;
@@ -271,6 +274,7 @@ function restart(goSecond = second, focus = true) {
   solving?.abort();
   solving = undefined;
   winLimits.length = 0;
+  replies.clear();
   cancelMotion();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   cursor = 12;
@@ -424,7 +428,7 @@ function requestDepth() {
     const batch = performance.now() < pondering.until && pondering.batches.next().value;
     if (batch) {
       job = pondering;
-      job.request = batch;
+      job.request = { ...batch, perfect };
     } else {
       pondering.batches = undefined;
     }
@@ -434,14 +438,15 @@ function requestDepth() {
   try {
     if (!worker) {
       worker = new Worker(workerURL, { type: 'module' });
-      worker.onmessage = ({ target, data: { result, lines } }) => {
+      worker.onmessage = ({ target, data: { result, lines, policy } }) => {
         if (target !== worker) return;
         clearTimeout(cancelTimer);
         cancelTimer = undefined;
         const job = running;
         running = undefined;
+        if (policy) for (const [id, line] of policy) replies.remember(id, line);
         for (const [id, line] of lines) {
-          if (line.mate) liveMates.add(line);
+          replies.remember(id, line);
           cache.remember(id, line);
         }
         if (!job.id) {
@@ -534,7 +539,7 @@ function exploreWins() {
   } catch { stopAlternatives(); }
 }
 function displayEvaluation() {
-  exploreWins();
+  if (showEval || showMove) exploreWins();
   displayMove();
   if ($('evaluation').hidden) return;
   const { percent, label } = evaluatePosition(state, book, second, analysis);
@@ -556,15 +561,17 @@ function updateEvaluation() {
   $('eval-toggle').setAttribute('aria-pressed', String(showEval));
   $('move-toggle').setAttribute('aria-pressed', String(showMove));
   $('evaluation').hidden = !showEval || !book;
-  const enabled = (showEval || showMove) && book;
+  const visible = showEval || showMove;
+  const improve = perfect && second;
+  const enabled = (visible || improve) && book;
   const waiting = book && humanTurn() && !busy && !winner(state) && !document.hidden;
   updateReplies(waiting);
-  const active = enabled && waiting;
+  const id = analysisKey(state, second);
+  const active = enabled && waiting && (visible || (improve && cache.read(id)?.bound < 0));
   if (!active || analyzedState !== state) {
     stopAlternatives();
     stopAnalysis();
   }
-  const id = analysisKey(state, second);
   const changed = analyzedState !== state;
   if (changed) {
     analyzedState = state;
@@ -580,7 +587,7 @@ function updateEvaluation() {
   if (active && !analyst && !analysis.mate) {
     const proof = searchProof(state, second, analysis);
     const request = {
-      state, second, proof, incremental: true, after: analysis.depth,
+      state, second, proof, perfect: improve, incremental: true, after: analysis.depth,
       book: proof?.rank > 7 ? book : undefined
     };
     analyst = { id, request };
@@ -624,6 +631,8 @@ $('perfect-toggle').addEventListener('click', () => {
   storage.set('colorwars-perfect', String(perfect));
   $('perfect-toggle').setAttribute('aria-pressed', String(perfect));
   if (!perfect) solving?.abort();
+  if (second) stopAnalysis();
+  updateEvaluation();
 });
 function updateSound() {
   $('sound').setAttribute('aria-pressed', String(sound));

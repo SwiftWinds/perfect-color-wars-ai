@@ -81,7 +81,7 @@ export function step({ own, lo, hi }, move) {
 // Only elimination, one proved losing child or ALL proved winning children
 // can produce a zero. Cache collisions evict estimates, never alias boards.
 const infinity = 1e30;
-function proofSearch(root, bound, tick, book) {
+function proofSearch(root, bound, tick, book, remember) {
   const horizon = Math.min(192, bound);
   const rootMoves = distinctMoves(root).reduce((mask, i) => mask | (1 << i), 0);
   // A newly reached line may already have a certificate. Consult the
@@ -101,6 +101,9 @@ function proofSearch(root, bound, tick, book) {
   const size = 1 << 20;
   const owners = new Uint32Array(size), lows = new Uint32Array(size), highs = new Uint32Array(size);
   const proof = new Float64Array(size), disproof = new Float64Array(size), ranks = new Uint16Array(size);
+  // Keep the proof alongside its score. A win keeps one attack, a loss
+  // keeps every reply. References stay valid if a table slot is reused.
+  const plans = remember && new Array(size);
   const slot = s => (Math.imul(s.own, 0x9e3779b1) ^ Math.imul(s.lo, 0x85ebca6b) ^
     Math.imul(s.hi, 0xc2b2ae35)) >>> 12;
   const strength = (cells, lo, hi) => 6 + 8 * count(cells) + count(cells & inside) +
@@ -111,10 +114,13 @@ function proofSearch(root, bound, tick, book) {
     if (!depth) return { s, move, p: infinity, d: infinity, rank: 0 };
     const i = slot(s);
     if (owners[i] === own && lows[i] === lo && highs[i] === hi && ranks[i] <= depth) {
-      return { s, move, p: proof[i], d: disproof[i], rank: ranks[i] };
+      return { s, move, p: proof[i], d: disproof[i], rank: ranks[i], plan: plans?.[i] };
     }
     for (let q = own & lo & hi; q; q &= q - 1) {
-      if (!step(s, index(q)).own) return { s, move, p: 0, d: infinity, rank: 1 };
+      if (!step(s, index(q)).own) return {
+        s, move, p: 0, d: infinity, rank: 1,
+        plan: plans && { s, move: index(q), rank: 1 }
+      };
     }
     const ratio = strength(own, lo, hi) / strength((lo | hi) ^ own, lo, hi);
     const weight = ratio * ratio * ratio;
@@ -136,6 +142,8 @@ function proofSearch(root, bound, tick, book) {
         node.p = entry.score === 1 ? 0 : infinity;
         node.d = entry.score === -1 ? 0 : infinity;
         node.rank = entry.rank;
+        // The rest of an indexed strategy is already in the book.
+        if (plans && entry.score === 1) node.plan = { s, move: entry.move, rank: entry.rank };
         save(node);
         return;
       }
@@ -160,6 +168,11 @@ function proofSearch(root, bound, tick, book) {
       node.p = best.d;
       node.d = Math.min(infinity, sum);
       node.rank = !node.p ? best.rank + 1 : !node.d ? longest + 1 : 0;
+      if (plans && !node.p) {
+        node.plan = { s, move: best.move, rank: node.rank, replies: best.plan };
+      } else if (plans && !node.d) {
+        node.plan = children.map(c => c.plan);
+      }
       if (node === rootNode) {
         if (!node.p && node.rank <= bound) answer = { move: best.move, rank: node.rank };
         else if (candidates <= 1) {
@@ -179,14 +192,29 @@ function proofSearch(root, bound, tick, book) {
     const s = node.s;
     const i = slot(s);
     owners[i] = s.own; lows[i] = s.lo; highs[i] = s.hi;
+    if (plans) plans[i] = node.plan;
     proof[i] = node.p; disproof[i] = node.d; ranks[i] = node.rank;
   }
   const rootNode = { s: pack(root) };
   return budget => {
     remaining = budget;
     visit(rootNode, horizon, infinity, infinity);
+    if (answer?.rank && remember) publishPlan(rootNode.plan, remember);
     return answer;
   };
+}
+
+// Publish just the selected strategy, including every defense. Shared
+// subtrees stay shared even after their table slots have been evicted.
+export function publishPlan(root, remember, seen = new Set()) {
+  const pending = [root];
+  while (pending.length) {
+    const plan = pending.pop();
+    if (seen.has(plan)) continue;
+    seen.add(plan);
+    remember(plan.s, plan.move, plan.rank);
+    if (plan.replies) pending.push(...plan.replies);
+  }
 }
 
 // Complete backstop. The game is finite-state. Infinite play is a draw.
@@ -194,7 +222,7 @@ function proofSearch(root, bound, tick, book) {
 // needs a repeated position. A repetition on the current path is therefore
 // a draw leaf when computing the root value. Never memoize these leaves or
 // their ancestors globally. An explicit stack avoids JS recursion limits.
-export function* exhaustive(root, rules = { legal, play, key, winner }) {
+export function* exhaustive(root, rules = { legal, play, key, winner }, remember) {
   const path = new Set();
   function frame(state) {
     const id = rules.key(state);
@@ -203,12 +231,17 @@ export function* exhaustive(root, rules = { legal, play, key, winner }) {
   }
   const stack = [frame(root)];
   let horizon = 8, truncated = false;
-  function update(parent, score, rank) {
+  function update(parent, score, rank, childPlan) {
+    // A loss needs all children. A draw or better makes those unnecessary.
+    if (remember && score === -1 && parent.score < 0) (parent.losses ??= []).push(childPlan);
     if (score > parent.score || (score === 1 && rank < parent.rank) ||
         (score === -1 && parent.score === -1 && rank > parent.rank)) {
       parent.score = score;
       parent.rank = rank;
       parent.move = parent.moves[parent.next - 1];
+      if (remember && score === 1) {
+        parent.plan = { s: pack(parent.state), move: parent.move, rank, replies: childPlan };
+      }
     }
   }
   for (;;) {
@@ -227,25 +260,30 @@ export function* exhaustive(root, rules = { legal, play, key, winner }) {
       stack.pop();
       path.delete(f.id);
       if (!stack.length) {
-        if (!truncated) return { move: f.move, rank: f.score === 1 ? f.rank : 0 };
+        if (!truncated) {
+          if (remember && f.score === 1) publishPlan(f.plan, remember);
+          return { move: f.move, rank: f.score === 1 ? f.rank : 0 };
+        }
         horizon *= 2;
         truncated = false;
         stack.push(frame(root));
-      } else if (f.score !== -2) update(stack.at(-1), -f.score, f.rank + 1);
+      } else if (f.score !== -2) {
+        update(stack.at(-1), -f.score, f.rank + 1, f.score === 1 ? f.plan : f.losses);
+      }
     }
   }
 }
 
 // Keep exhaustive work advancing even when estimates cycle or the cache
 // fills up. Neither the batch size nor a search horizon decides a move.
-export function exactMove(state, bound = Infinity, progress = () => {}, book) {
+export function exactMove(state, bound = Infinity, progress = () => {}, book, remember) {
   if (state.ply < 2 || state.ply % 2 || winner(state)) throw new Error('Expected a first-player turn');
   let visits = 0, paths = 0;
   const prove = proofSearch(state, bound, () => {
     visits += 4096;
     if (!(visits % 262144)) progress(visits + paths);
-  }, book);
-  const full = exhaustive(state);
+  }, book, remember);
+  const full = exhaustive(state, undefined, remember);
   for (let batch = 65536; ; batch = Math.min(2 ** 30, batch * 2)) {
     const answer = prove(batch);
     if (answer) return answer;

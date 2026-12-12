@@ -1,6 +1,6 @@
 // Iterative deepening for the evaluation bar and prepared AI replies.
 // A score at the horizon is always an estimate.
-import { count, pack, step } from './exact.mjs';
+import { count, pack, publishPlan, step } from './exact.mjs';
 import { lookup } from './first.mjs';
 import { key, legal, play, winner } from './game.mjs';
 import { packedKey } from './analysis-cache.mjs';
@@ -27,9 +27,9 @@ const interrupted = Symbol('reply budget exceeded');
 
 // Use a full window for the AI position, even when the human search
 // pruned this move. Never publish a partially searched reply.
-export function analyzeReply(state, depth, tables, limit = 65536) {
+export function analyzeReply(state, depth, tables, limit = 65536, remember) {
   try {
-    return analyze(state, true, undefined, undefined, { after: depth - 1, tables, limit }).next().value;
+    return analyze(state, true, undefined, undefined, { after: depth - 1, tables, limit, remember, reply: true }).next().value;
   } catch (error) {
     if (error !== interrupted) throw error;
   }
@@ -42,7 +42,7 @@ export function* analyze(state, second, proof, book, options = {}) {
   if (state.ply >= 2 && proof) {
     // A caller with only the winning side can still search for exact mate.
     const known = typeof proof === 'number' ? { score: proof } : proof;
-    yield* mateDistance(state, known, humanToMove, book, after, remember, tables);
+    yield* mateDistance(state, known, humanToMove, book, after, remember, tables, options.onPlan);
     return;
   }
   const root = state.ply < 2 ? state : pack(state);
@@ -58,7 +58,11 @@ export function* analyze(state, second, proof, book, options = {}) {
   function saveLine(s, { depth, score, bound, move: bit }) {
     // Include solved positions further down the line, even if a later
     // hash collision evicts them from the working table.
-    if (horizon - depth > 2 && (bound || depth < 3 || Math.abs(score) < mate)) return;
+    // A completed tactical reply needs the winning attacks below depth
+    // two as well, even where a cutoff only proved an upper bound.
+    if (options.reply) {
+      if (score < mate || bound < 0 || (horizon - depth) % 2) return;
+    } else if (horizon - depth > 2 && (bound || depth < 3 || Math.abs(score) < mate)) return;
     const move = 31 - Math.clz32(bit);
     const human = (horizon - depth) % 2 ? !humanToMove : humanToMove;
     const value = human ? score : -score;
@@ -171,7 +175,7 @@ function strategy(state, proof, book, root) {
 
 // Search from both directions. Rule out shorter wins from the root,
 // and try to shorten individual branches of the known winning strategy.
-function* mateDistance(state, proof, humanToMove, book, after, remember, tables) {
+function* mateDistance(state, proof, humanToMove, book, after, remember, tables, onPlan) {
   const root = pack(state);
   // A winning choice proves the current ceiling. A losing player keeps
   // the last defense that ruled out a shorter win, even once all moves lose.
@@ -191,7 +195,13 @@ function* mateDistance(state, proof, humanToMove, book, after, remember, tables)
   }
 
   const sign = humanToMove ? proof.score : -proof.score;
-  function saveAttack(s, depth, square) {
+  // A new, shorter attack can leave the old strategy entirely. Preserve
+  // its defenses too. Keep the ordinary evaluator's memory budget unchanged.
+  const plans = sign < 0 && onPlan && (tables.plans ??= new Array(size));
+  const published = plans && new WeakSet();
+  let lastPlan;
+  function saveAttack(s, depth, square, distance) {
+    if (plans && distance <= 1) publishPlan(lastPlan, onPlan, published);
     remember(packedKey(s, sign > 0), { bound: sign * Math.ceil(depth / 2), move: square });
   }
 
@@ -207,8 +217,9 @@ function* mateDistance(state, proof, humanToMove, book, after, remember, tables)
       // Opposite parity would ask about the other player on this board.
       const bound = bounds[slot];
       if ((bound & 1) === (depth & 1)) {
-        if (bound > 0 && depth >= bound) {
-          if (remember && attacking && distance <= 2) saveAttack(s, bound, choicesByBoard[slot]);
+        if (bound > 0 && depth >= bound && (!plans || plans[slot])) {
+          if (plans) lastPlan = plans[slot];
+          if (remember && attacking && distance <= 2) saveAttack(s, bound, choicesByBoard[slot], distance);
           return true;
         }
         if (bound < 0 && depth <= -bound) return false;
@@ -224,8 +235,9 @@ function* mateDistance(state, proof, humanToMove, book, after, remember, tables)
       const square = 31 - Math.clz32(moves & -moves);
       const next = step(s, square);
       if (!next.own) {
+        if (plans && attacking) lastPlan = { s, move: square, rank: 1 };
         if (s === root) move = square;
-        else if (remember && attacking && distance <= 2) saveAttack(s, 1, square);
+        else if (remember && attacking && distance <= 2) saveAttack(s, 1, square, distance);
         return attacking;
       }
       if (depth === 1) continue;
@@ -244,15 +256,18 @@ function* mateDistance(state, proof, humanToMove, book, after, remember, tables)
     }
     // One winning attack suffices. The defender gets every legal reply.
     let won = !attacking;
+    let replies;
     for (let i = 0; i < n; i++) {
       const result = canFinish(children[i], depth - 1, distance + 1);
       // An interrupted probe proves nothing about this node. Never cache it.
       if (result === undefined) return;
+      if (plans && !attacking && result) (replies ??= []).push(lastPlan);
       if (result === attacking) {
         if (s === root) move = choices[i];
         if (attacking) {
           choicesByBoard[slot] = choices[i];
-          if (remember && s !== root && distance <= 2) saveAttack(s, depth, choices[i]);
+          if (plans) lastPlan = { s, move: choices[i], rank: depth, replies: lastPlan };
+          if (remember && s !== root && distance <= 2) saveAttack(s, depth, choices[i], distance);
         }
         won = attacking;
         break;
@@ -262,6 +277,10 @@ function* mateDistance(state, proof, humanToMove, book, after, remember, tables)
     lows[slot] = lo;
     highs[slot] = hi;
     bounds[slot] = won ? depth : -depth;
+    if (tables.plans) {
+      if (plans && won && !attacking) lastPlan = replies;
+      tables.plans[slot] = plans && won ? lastPlan : undefined;
+    }
     return won;
   }
 

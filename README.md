@@ -14,6 +14,8 @@ By default, the AI replies as soon as your move finishes. When it opens, it prep
 
 **Perfect AI** is off by default and remembers your choice in this browser. Turn it on at any point to make the AI play for the best guaranteed outcome. It takes a win when possible and preserves a draw if it cannot win. It can still lose when you play second. Several moves can have the same outcome, so the AI may take a longer route to win or lose sooner than the longest possible defense
 
+When Perfect AI finds a forced win, it keeps the winning replies for your defenses in memory for that game, including after Undo. It can play a saved reply immediately and look for a shorter win while you think, even with the eval bar off. Reloading clears this working memory. The built-in strategy book remains available
+
 Hard positions can take a long time, especially after you start in the middle of an edge. There is no time limit. Turn **Perfect AI** off while it thinks for an immediate regular reply, or use **Undo** or **New game** to cancel. When you play first the AI already follows a verified winning strategy, so the setting leaves survival games unchanged
 
 **Best move** is off by default. Turn it on to mark one suggested tile with a gold star on your turn. The suggestion follows the best move found so far, including the longest defense the engine can find in a losing position. It works independently of the eval bar and remembers your choice in this browser

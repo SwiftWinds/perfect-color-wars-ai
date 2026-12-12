@@ -1,6 +1,30 @@
+import { analysisKey } from './analysis-cache.mjs';
 import { loadBounds, loadLines, openingMove, positionProof } from './evaluation.mjs';
 import { provenMove } from './first.mjs';
 import { legal, winner } from './game.mjs';
+
+// Trust only completed worker proofs from this game. Keep them separate
+// from estimates, editable browser storage and the evictable analysis log.
+export function provenReplies() {
+  const replies = new Map();
+  function remember(id, line) {
+    const turns = line.mate ?? line.bound;
+    if (!id.startsWith('ai/') || line.move == null || !(turns < 0 || line.mate > 0)) return;
+    const rank = turns < 0 ? -2 * turns - 1 : 0;
+    const old = replies.get(id);
+    if (!old || rank < old.rank || (rank === old.rank && line.mate)) {
+      replies.set(id, { move: line.move, rank, mate: line.mate });
+    }
+  }
+  return {
+    remember,
+    clear: () => replies.clear(),
+    find(state, limit = Infinity) {
+      const ready = replies.get(analysisKey(state, true));
+      if (ready && ready.rank <= limit && legal(state).includes(ready.move)) return ready;
+    }
+  };
+}
 
 // The first seat has no guaranteed win from the start. Preserve the best
 // possible outcome (win, draw, loss), including after an opponent mistake.
@@ -23,7 +47,7 @@ export function perfectBookMove(state, book, reply, limit = Infinity) {
 
 // Cancellation covers both the optional downloads and the CPU search.
 // A failed download only removes shortcuts. It never authorizes a guess.
-export async function perfectReply(state, book, reply, limit, signal, progress) {
+export async function perfectReply(state, book, reply, limit, signal, progress, remember) {
   if (signal.aborted) return null;
   const known = perfectBookMove(state, book, reply, limit);
   if (known) return known;
@@ -38,10 +62,11 @@ export async function perfectReply(state, book, reply, limit, signal, progress) 
   const worker = new Worker(new URL('./perfect-worker.mjs', import.meta.url), { type: 'module' });
   try {
     const result = new Promise((resolve, reject) => {
-      worker.onmessage = ({ data: { answer, visits } }) => {
+      worker.onmessage = ({ data: { answer, visits, lines } }) => {
         if (signal.aborted) return;
-        if (answer) resolve(answer);
-        else progress(visits);
+        if (!answer) return progress(visits);
+        if (remember && lines) for (const [id, line] of lines) remember(id, line);
+        resolve(answer);
       };
       worker.onerror = worker.onmessageerror = reject;
       worker.postMessage({ state, limit, book });

@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import { initial, winner, legal, play, key, decode, aiMove } from '../web/game.mjs';
 import { firstMove, provenMove, lineEntry } from '../web/first.mjs';
 import { exactMove, exhaustive, pack, step } from '../web/exact.mjs';
-import { perfectBookMove, perfectReply } from '../web/perfect.mjs';
+import { analysisKey } from '../web/analysis-cache.mjs';
+import { perfectBookMove, perfectReply, provenReplies } from '../web/perfect.mjs';
 import { compileLines } from '../scripts/check-lines.mjs';
 const book = JSON.parse(fs.readFileSync(new URL('../proofs/book.json', import.meta.url)));
 const extra = JSON.parse(fs.readFileSync(new URL('../proofs/first.json', import.meta.url)));
@@ -191,18 +192,94 @@ assert.equal(certified.move, 13);
 assert(certified.rank > 2);
 assert.equal(perfectBookMove(won, book, 2, certified.rank - 2), null);
 
+const replies = provenReplies();
 let workerAnswer;
-globalThis.self = { postMessage: message => { workerAnswer = message.answer; } };
+globalThis.self = { postMessage: message => {
+  workerAnswer = message.answer;
+  for (const [id, line] of message.lines ?? []) replies.remember(id, line);
+} };
 await import('../web/perfect-worker.mjs');
 function solve(path) {
+  replies.clear();
   workerAnswer = undefined;
   const state = history(path);
   assert.equal(perfectBookMove(state, book, path.charCodeAt(1) - 97), null);
   self.onmessage({ data: { state, book, limit: Infinity } });
   return workerAnswer;
 }
-assert.deepEqual(solve('msmslrlrlnmnqhqhrglgrkmkqiqisfohriqcxbqbsi'), { move: 14, rank: 7, mate: -4 });
+// Walk every defense, with no further searches. A saved reply must
+// actually win within its own count, even on transposed boards.
+function verifyPlan(path, expected) {
+  const answer = solve(path);
+  assert.deepEqual(answer, expected);
+  const seen = new Set();
+  function visit(state, { move, rank }) {
+    const human = play(state, move).state;
+    if (winner(human)) return assert.equal(winner(human), 1);
+    for (const defense of legal(human)) {
+      const next = play(human, defense).state;
+      assert.equal(winner(next), 0);
+      const cached = replies.find(next, rank - 2);
+      const reply = cached ?? perfectBookMove(next, book, path.charCodeAt(1) - 97, rank - 2);
+      assert(reply?.rank && reply.rank <= rank - 2, 'Missing reply after ' + key(next));
+      if (cached) assert.equal(replies.find(next, cached.rank - 2), undefined);
+      if (seen.has(key(next))) continue;
+      seen.add(key(next));
+      visit(next, reply);
+    }
+  }
+  visit(history(path), answer);
+  assert(seen.size > 20);
+}
+verifyPlan('msmslrlrlnmnqhqhrglgrkmkqiqisfohriqcxbqbsi', { move: 14, rank: 7, mate: -4 });
+verifyPlan('mcmclblhnhncnbigmd', { move: 14, rank: 33 });
+const attack = history('mcmclblhnhncnbigmd');
+const attackId = analysisKey(attack, true);
+replies.remember(attackId, { move: 12, estimate: 0.6, depth: 14 });
+replies.remember(attackId, { move: 12, bound: -40 });
+assert.equal(replies.find(attack, 33).move, 14);
+replies.clear();
+assert.equal(replies.find(attack, Infinity), undefined);
+
+// Turn 14, −M37. The left-edge defense preserves the full 37-turn
+// ceiling. The other six have shorter replies in the verified index.
+const turn14 = history('mgmgnhnbnhobococjgrgsisltmn');
+assert.equal(legal(turn14).length, 7);
+for (const defense of legal(turn14)) {
+  const next = play(turn14, defense).state;
+  const ready = perfectBookMove(next, book, 6, 73);
+  assert(ready?.rank > 0 && ready.rank <= 73);
+  if (defense === 5) assert.deepEqual(ready, { move: 19, rank: 73 });
+  else assert(ready.rank < 73);
+}
+console.log('Verified all defenses in tactical, proof search and turn 14 strategies');
 assert.deepEqual(solve('mqmqhlhrhlcr'), { move: 8, rank: 0 });
+// The evaluator just improved an upper bound. Its new attack need
+// not follow the old strategy, so verify all the way to elimination.
+replies.clear();
+let evaluation;
+self.postMessage = ({ result, policy }) => {
+  evaluation = result;
+  for (const [id, line] of policy) replies.remember(id, line);
+};
+await import('../web/analysis-worker.mjs');
+const defending = history('msmslrlrlnmnqhqhrglgrkmkqiqisfohriqcxbqbs');
+self.onmessage({ data: {
+  state: defending, second: true, incremental: true, perfect: true, proof: { score: -1, rank: 20 }
+} });
+while (!evaluation.mate && evaluation.depth < 8) self.onmessage({ data: {} });
+assert.equal(evaluation.mate, -4);
+function verifyImprovement(state, turns) {
+  for (const move of legal(state)) {
+    const next = play(state, move).state;
+    const response = replies.find(next, 2 * turns - 1);
+    assert(response?.rank, 'Missing shorter attack after ' + key(next));
+    const child = play(next, response.move).state;
+    if (!winner(child)) verifyImprovement(child, turns - 1);
+    else assert.equal(winner(child), 1);
+  }
+}
+verifyImprovement(defending, 4);
 delete globalThis.self;
 
 // Undo and mode changes must be able to interrupt even a stalled download.

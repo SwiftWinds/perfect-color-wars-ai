@@ -13,6 +13,22 @@ export function analysisKey(state, second) {
   return state.ply < 2 ? (humanTurn ? 'human/' : 'ai/') + key(state) : packedKey(pack(state), humanTurn);
 }
 
+// Each worker sends the shortest proven AI attack per board. Never trim
+// this strategy to the size of the speculative analysis cache.
+export function winningLines() {
+  const lines = new Map();
+  function remember(id, result) {
+    const turns = result.mate ?? result.bound;
+    if (!(turns < 0) || !id.startsWith('ai/')) return;
+    const old = lines.get(id);
+    if (!old || turns > (old.mate ?? old.bound)) lines.set(id, result);
+  }
+  function onPlan(position, move, rank) {
+    remember(packedKey(position, false), { move, bound: -Math.ceil(rank / 2) });
+  }
+  return { lines, remember, onPlan };
+}
+
 // Keep results for boards actually played separate from speculative lines.
 // A wide search must not displace the game history needed for Undo.
 export function analysisCache() {
