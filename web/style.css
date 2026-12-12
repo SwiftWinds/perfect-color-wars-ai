@@ -75,10 +75,17 @@ button:disabled, button[aria-disabled=true] { cursor: default }
 .game-shell.ai-turn { --sky: #ffabb3 }
 .game-shell:has(#evaluation:not([hidden])) { --meter-space: 44px }
 header { text-align: center; align-self: end }
+.play-options {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin-top: clamp(7px, 1.3svh, 14px);
+}
+#perfect-toggle { min-height: 46px; border-radius: 30px; font-size: 16px; padding-inline: .85em }
 #order {
   display: inline-grid;
   grid-template-columns: 1fr 1fr;
-  margin-top: clamp(7px, 1.3svh, 14px);
   border-radius: 24px;
   background: var(--ink);
   padding: 3px;
@@ -162,8 +169,8 @@ h1 img { display: block; margin: auto; width: min(46vw, 54svh, 490px); height: a
   border-radius: 50%;
   transition: transform .16s;
 }
-.analysis-tools [aria-pressed=true] .switch { background: #1069d3 }
-.analysis-tools [aria-pressed=true] .switch::after { transform: translateX(13px) }
+.key[aria-pressed=true] .switch { background: #1069d3 }
+.key[aria-pressed=true] .switch::after { transform: translateX(13px) }
 #evaluation { width: var(--board-size); margin: 0 auto 8px }
 .eval-labels {
   display: grid;
@@ -601,11 +608,14 @@ dialog a {
   .game-shell { --gap: 9px; --board-size: min(calc(var(--width) - 24px), max(174px, var(--height) - 282px - 8svh - var(--meter-space))) }
   .controls { margin-top: 0 }
   h1 img { width: min(66vw, 38svh) }
-  #order { margin-top: 6px }
+  .play-options { margin-top: 6px }
   #order button { min-height: 38px }
   .score .tab { height: 42px }
 }
 @media (max-width: 540px) {
+  .play-options { gap: 6px }
+  #order button { font-size: clamp(12px, 3.6vw, 16px); padding-inline: .6em; gap: .32em }
+  #perfect-toggle { min-height: 42px; font-size: clamp(12px, 3.6vw, 15px); padding-inline: .55em; gap: 5px }
   #help span { display: none }
   #help { width: 44px; padding-inline: 0 }
   .utilities .key { padding-inline: 8px; gap: 5px }
@@ -618,11 +628,13 @@ dialog a {
 @media (max-width: 390px) {
   .switch { width: 26px; height: 16px }
   .switch::after { width: 10px; height: 10px }
-  .analysis-tools [aria-pressed=true] .switch::after { transform: translateX(10px) }
+  .key[aria-pressed=true] .switch::after { transform: translateX(10px) }
   #help { flex: none }
 }
 @media (max-width: 365px) {
   .analysis-tools .bar-text { display: none }
+  #order button { padding-inline: .35em }
+  #perfect-toggle { padding-inline: .35em }
   .utilities .key { font-size: 13px; padding-inline: 4px; gap: 3px }
   #best .icon { width: 21px }
 }
@@ -640,7 +652,7 @@ dialog a {
 
 @media (max-height: 550px) and (max-aspect-ratio: 11/10), (max-height: 550px) and (max-width: 479px) {
   h1 { display: none }
-  #order { margin-top: 0 }
+  .play-options { margin-top: 0 }
   #order button { min-height: 34px; font-size: 14px }
   .game-shell {
     --gap: 7px;
@@ -667,8 +679,17 @@ dialog a {
   }
   header { display: block }
   h1 { display: none }
-  #order { margin-top: 0 }
+  .play-options { margin-top: 0 }
   #order button { min-height: 36px; padding-inline: .8em; font-size: 14px }
+  #perfect-toggle {
+    position: absolute;
+    right: calc(var(--sides) + var(--wing) * .5 - 60px);
+    bottom: calc(5svh + env(safe-area-inset-bottom) + 54px);
+    width: 120px;
+    min-height: 44px;
+    padding-inline: 6px;
+    font-size: 13px;
+  }
   .game-info, .analysis-tools { display: flex; align-items: center; gap: 5px }
   #best .best-text, #help span, .analysis-tools .switch { display: none }
   #help { padding-inline: 0; width: 44px }
@@ -719,6 +740,8 @@ dialog a {
   #order button { min-height: 32px; padding-inline: .4em; font-size: 13px }
   .utilities { top: calc(env(safe-area-inset-top) + 5px) }
   .controls .key { bottom: calc(env(safe-area-inset-bottom) + 10px) }
+  #perfect-toggle { bottom: calc(env(safe-area-inset-bottom) + 64px) }
+  .scores { top: 49% }
 }
 @media (max-height: 600px) {
   #evaluation { min-width: 180px; margin-bottom: 4px }

@@ -6,6 +6,7 @@ import {
 import {
   analysisCache, analysisKey, continuation, replyBatches, resumeAnalysis, searchProof
 } from './analysis-cache.mjs';
+import { perfectReply } from './perfect.mjs';
 import { readRecords, recordRound, turnsSurvived } from './records.mjs';
 import { initial, winner, legal, play, aiMove, adjacent } from './game.mjs';
 const $ = id => document.getElementById(id);
@@ -23,6 +24,12 @@ const computerMove = () => second
 const storage = { get(key) { try { return localStorage.getItem(key); } catch { return null; } }, set(key, value) { try { localStorage.setItem(key, value); } catch {} }, remove(key) { try { localStorage.removeItem(key); } catch {} } };
 let showEval = storage.get('colorwars-eval') === 'true';
 let showMove = storage.get('colorwars-best-move') === 'true';
+let perfect = storage.get('colorwars-perfect') === 'true';
+let solving;
+const winLimits = [];
+// Only reuse proofs produced by the running engine. Local storage also
+// holds estimates and user-editable results from previous sessions.
+const liveMates = new WeakSet();
 let sound = storage.get('colorwars-sound') !== 'false', audio;
 let roundId = crypto.randomUUID(), records = readRecords(storage.get('colorwars-records'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -119,12 +126,16 @@ function render() {
   $('turn-count').textContent = ended ? `${humanTurns()} turns` : `Turn ${turn}`;
   $('shell').classList.toggle('ai-turn', ended ? ended === -1 : !humanTurn());
   $('shell').classList.toggle('opening', state.ply < 2 && !busy);
-  $('undo').disabled = busy || !humanTurns();
+  $('perfect-toggle').setAttribute('aria-pressed', String(perfect));
+  $('undo').disabled = (busy && !solving) || !humanTurns();
   $('hint').textContent = '';
   if (!book) {
     $('headline').textContent = 'Loading…';
   } else if (ended) {
     $('headline').textContent = ended === -1 ? 'AI took the board' : 'You took the board';
+  } else if (solving) {
+    $('headline').textContent = 'AI is solving…';
+    $('hint').textContent = 'This can take a long time. Undo or switch off Perfect AI for a quick reply.';
   } else if (busy) {
     $('headline').textContent = !humanTurn() ? 'AI’s turn…' : 'Your move…';
   } else {
@@ -179,6 +190,40 @@ async function animate(move, token) {
   if (carry && !winner(result.state)) cache.remember(analysisKey(result.state, second), carry);
   state = result.state; history.push(move); render(); return true;
 }
+async function solveTurn(token) {
+  const ply = state.ply;
+  // A win must get closer after each move and reply, even if we switch
+  // between proofs. A sole unrefuted move inherits the previous guarantee.
+  const limit = (winLimits[ply - 2] ?? Infinity) - 2;
+  const ready = cache.read(analysisKey(state, second));
+  if (liveMates.has(ready) && legal(state).includes(ready.move)) {
+    if (ready.mate < 0) winLimits[ply] = -2 * ready.mate - 1;
+    return ready.move;
+  }
+  const job = solving = new AbortController();
+  render();
+  try {
+    const answer = await perfectReply(state, book, history[1], limit, job.signal, visits => {
+      const checked = visits < 1e9 ? (visits / 1e6).toFixed(1) + 'M' : (visits / 1e9).toFixed(1) + 'B';
+      $('headline').textContent = 'Solving · ' + checked + ' checked';
+    });
+    if (token !== generation) return;
+    if (!answer) return computerMove(); // The player switched Perfect AI off.
+    winLimits[ply] = answer.rank || limit;
+    if (answer.mate || Number.isFinite(winLimits[ply])) {
+      const result = answer.mate ? { mate: answer.mate, move: answer.move }
+        : { bound: -Math.ceil(winLimits[ply] / 2), move: answer.move };
+      if (result.mate) liveMates.add(result);
+      analysis = cache.record(analysisKey(state, second), result);
+    }
+    return answer.move;
+  } finally {
+    if (solving === job) {
+      solving = undefined;
+      render();
+    }
+  }
+}
 async function humanMove(move) {
   if (busy || !humanTurn() || !legal(state).includes(move)) return;
   cursor = move;
@@ -186,14 +231,25 @@ async function humanMove(move) {
   try {
     if (!await animate(move, token)) return;
     if (token !== generation) return;
-    if (!winner(state) && !await animate(computerMove(), token)) return;
+    if (!winner(state)) {
+      // The second-seat survival policy already covers every legal reply.
+      const response = second && perfect ? await solveTurn(token) : computerMove();
+      if (token !== generation || !await animate(response, token)) return;
+    }
     if (token !== generation) return;
     readyForTurn();
     saveGame();
     if (winner(state)) showResults();
   } catch (error) {
     if (token !== generation) return;
-    $('headline').textContent = 'Move interrupted. Start a new game';
+    if (second && perfect && !humanTurn()) {
+      // A missing worker cannot justify making an estimated move. Restore
+      // the playable board so the player can retry or change modes.
+      undoTurn();
+      $('headline').textContent = 'AI unavailable · Try again';
+    } else {
+      $('headline').textContent = 'Move interrupted. Start a new game';
+    }
     console.error(error);
   }
 }
@@ -212,6 +268,9 @@ function saveGame() { storage.set('colorwars-game', JSON.stringify({ id: roundId
 function restart(goSecond = second, focus = true) {
   second = goSecond;
   ++generation;
+  solving?.abort();
+  solving = undefined;
+  winLimits.length = 0;
   cancelMotion();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   cursor = 12;
@@ -303,15 +362,23 @@ $('play-again').addEventListener('click', () => {
   else restart();
 });
 $('undo').addEventListener('click', () => {
-  if (busy || !humanTurns()) return;
-  ++generation; cancelMotion(); history.splice(-2);
+  if ((busy && !solving) || !humanTurns()) return;
+  undoTurn();
+});
+function undoTurn() {
+  ++generation;
+  solving?.abort();
+  solving = undefined;
+  cancelMotion();
+  history.splice(humanTurn() ? -2 : -1);
+  winLimits.length = history.length;
   state = initial();
   for (const move of history) state = play(state, move).state;
   lastMove = history.at(-1) ?? -1;
   saveGame();
   readyForTurn();
   focusTile(cursor);
-});
+}
 const cache = analysisCache();
 // The build hashes the worker and all of its dependencies into this URL.
 const workerURL = new URL('./analysis-worker.mjs', import.meta.url);
@@ -373,7 +440,10 @@ function requestDepth() {
         cancelTimer = undefined;
         const job = running;
         running = undefined;
-        for (const [id, line] of lines) cache.remember(id, line);
+        for (const [id, line] of lines) {
+          if (line.mate) liveMates.add(line);
+          cache.remember(id, line);
+        }
         if (!job.id) {
           requestDepth();
           return;
@@ -548,6 +618,12 @@ $('move-toggle').addEventListener('click', () => {
   showMove = !showMove;
   storage.set('colorwars-best-move', String(showMove));
   updateEvaluation();
+});
+$('perfect-toggle').addEventListener('click', () => {
+  perfect = !perfect;
+  storage.set('colorwars-perfect', String(perfect));
+  $('perfect-toggle').setAttribute('aria-pressed', String(perfect));
+  if (!perfect) solving?.abort();
 });
 function updateSound() {
   $('sound').setAttribute('aria-pressed', String(sound));

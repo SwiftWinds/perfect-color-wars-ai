@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { initial, winner, legal, play, key, decode, aiMove } from '../web/game.mjs';
 import { firstMove, provenMove, lineEntry } from '../web/first.mjs';
 import { exactMove, exhaustive, pack, step } from '../web/exact.mjs';
+import { perfectBookMove, perfectReply } from '../web/perfect.mjs';
 import { compileLines } from '../scripts/check-lines.mjs';
 const book = JSON.parse(fs.readFileSync(new URL('../proofs/book.json', import.meta.url)));
 const extra = JSON.parse(fs.readFileSync(new URL('../proofs/first.json', import.meta.url)));
@@ -174,3 +175,40 @@ const deep = { s: ['loop',1], loop: ['s'] };
 for (let i = 1; i <= 12; i++) deep[i] = [i === 12 ? 'end' : i+1];
 assert.deepEqual(finish(deep), { move: 1, rank: 13 });
 console.log('Verified proof index, transpositions, exact search, waves, cycles and cancellation');
+
+// Perfect mode uses a proof or waits, even when the normal AI already
+// has a legal quick move. Check both the book and the shipped worker.
+assert.equal(perfectBookMove(initial(), book).move, 12);
+for (const reply of legal(opening)) {
+  const placed = play(opening, reply).state;
+  assert.equal(perfectBookMove(placed, book, reply).move, 12);
+}
+assert.equal(perfectBookMove(history('mqmqhp'), book, 16).move, 13);
+assert.equal(firstMove(history('mqmqhp'), book, 16), 7);
+assert.equal(perfectBookMove(history('mcmc'), book, 2), null);
+const certified = perfectBookMove(won, book, 2);
+assert.equal(certified.move, 13);
+assert(certified.rank > 2);
+assert.equal(perfectBookMove(won, book, 2, certified.rank - 2), null);
+
+let workerAnswer;
+globalThis.self = { postMessage: message => { workerAnswer = message.answer; } };
+await import('../web/perfect-worker.mjs');
+function solve(path) {
+  workerAnswer = undefined;
+  const state = history(path);
+  assert.equal(perfectBookMove(state, book, path.charCodeAt(1) - 97), null);
+  self.onmessage({ data: { state, book, limit: Infinity } });
+  return workerAnswer;
+}
+assert.deepEqual(solve('msmslrlrlnmnqhqhrglgrkmkqiqisfohriqcxbqbsi'), { move: 14, rank: 7, mate: -4 });
+assert.deepEqual(solve('mqmqhlhrhlcr'), { move: 8, rank: 0 });
+delete globalThis.self;
+
+// Undo and mode changes must be able to interrupt even a stalled download.
+const controller = new AbortController();
+globalThis.fetch = () => new Promise(() => {});
+const pending = perfectReply(history('mcmc'), book, 2, Infinity, controller.signal);
+controller.abort();
+assert.equal(await pending, null);
+console.log('Verified perfect opening, proof limits, tactical and exact replies, and cancellation');

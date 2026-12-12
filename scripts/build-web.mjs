@@ -18,6 +18,7 @@ const versions = new Map([['lines.bin', createHash('sha256').update(lines).diges
 for (const asset of ['style.css', 'book.json', 'first.json', 'bounds.json', 'game.mjs', 'records.mjs',
   'first.mjs', 'exact.mjs', 'evaluation.mjs',
   'analysis-cache.mjs', 'analysis.mjs', 'analysis-worker.mjs',
+  'perfect-worker.mjs', 'perfect.mjs',
   'alternatives.mjs', 'alternatives-worker.mjs', 'app.mjs', 'index.html']) {
   const path = 'dist/' + asset;
   let contents = await readFile(path, 'utf8');

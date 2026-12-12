@@ -10,7 +10,11 @@ Play at **[colorwars.mateowang.dev](https://colorwars.mateowang.dev)**
 
 You play second by default. You’re blue and the red AI opens in the center. You can force a win with perfect play. Use **Play first** above the board to go for a survival record against the verified second-player AI. Switch back with **Play second**. Changing sides during a round asks before starting over
 
-The AI replies as soon as your move finishes. When it opens, it prepares replies while you think, even with both display switches off. It can still miss a win. Reloading restores the moves actually played, including games started with an older version
+By default, the AI replies as soon as your move finishes. When it opens, it prepares replies while you think, even with both display switches off. It can still miss a win. Reloading restores the moves actually played, including games started with an older version
+
+**Perfect AI** is off by default and remembers your choice in this browser. Turn it on at any point to make the AI play for the best guaranteed outcome. It takes a win when possible and preserves a draw if it cannot win. It can still lose when you play second. Several moves can have the same outcome, so the AI may take a longer route to win or lose sooner than the longest possible defense
+
+Hard positions can take a long time, especially after you start in the middle of an edge. There is no time limit. Turn **Perfect AI** off while it thinks for an immediate regular reply, or use **Undo** or **New game** to cancel. When you play first the AI already follows a verified winning strategy, so the setting leaves survival games unchanged
 
 **Best move** is off by default. Turn it on to mark one suggested tile with a gold star on your turn. The suggestion follows the best move found so far, including the longest defense the engine can find in a losing position. It works independently of the eval bar and remembers your choice in this browser
 
@@ -84,9 +88,9 @@ After a short pause on your turn, the worker spends up to about one second prepa
 
 Without a solved reply or a book move, the AI runs its instant search up to 12 individual moves deep with a budget of 12,000 positions. It uses alpha-beta pruning and evaluates territory, charge and neighboring tiles. If the budget runs out, it keeps the best move from the last completed depth. A deeper completed estimate from the worker can replace that estimate. A proven win takes priority
 
-The optional evaluation bar can also consult additional proofs. The AI never waits for downloads or the worker. The standalone exact solver in `web/exact.mjs` remains available for proof checks
+With **Perfect AI** on, the first player skips the estimated reply. It uses a completed mate search from this session, a verified strategy, or a move proved optimal by eliminating alternatives. On uncovered boards a dedicated worker runs `web/exact.mjs` until it has a proof. The search advances both proof-number search and exhaustive minimax, treating infinite play as a draw. A proven winning line must keep getting shorter after each pair of moves. A failed proof download leaves the worker available. If the worker fails, the game undoes the pending move so you can retry
 
-In each additional proof, `start` is a row-major move history using `a` through `y`. `win` reports whether the side to move can force victory. `choices` contains one letter per newly visited winning position in depth-first order. The checker reconstructs every reply to each winning move, rejects cycles and verifies all terminal outcomes. The browser downloads the resulting index only when either analysis option is enabled for diagonal or middle-of-edge placements
+In each additional proof, `start` is a row-major move history using `a` through `y`. `win` reports whether the side to move can force victory. `choices` contains one letter per newly visited winning position in depth-first order. The checker reconstructs every reply to each winning move, rejects cycles and verifies all terminal outcomes. The browser downloads the resulting index for diagonal or middle-of-edge placements during analysis or perfect play
 
 ## Verify it yourself
 
