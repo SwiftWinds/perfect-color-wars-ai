@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { openingBounds, verifyOpening } from '../scripts/check-opening.mjs';
 import { aiMove, decode, initial, key, legal, play, winner } from '../web/game.mjs';
 import { maps } from '../web/first.mjs';
-import { evaluatePosition, openingMate } from '../web/evaluation.mjs';
+import { evaluatePosition, openingMate, openingMove } from '../web/evaluation.mjs';
 
 const read = name => JSON.parse(fs.readFileSync(new URL('../proofs/' + name, import.meta.url)));
 const certificates = read('opening-mate.json');
@@ -35,6 +35,18 @@ for (const [id, [score, move, rank]] of Object.entries(bounds)) {
 }
 
 function check(s, turns) {
+  // Each suggestion must fit the winning strategy, or preserve the
+  // longest defense. Check every orientation against the replayed proof.
+  const move = openingMove(s);
+  assert(legal(s).includes(move));
+  const next = after(s, move);
+  const remaining = turns - s.ply % 2;
+  if (winner(next)) assert.equal(remaining, 0);
+  else if (s.ply < 2) assert.equal(openingMate(next, true), remaining);
+  else {
+    const ranks = maps.map(map => bounds[key(transform(next, map))]?.[2]).filter(Boolean);
+    assert(ranks.some(rank => Math.ceil(rank / 2) === remaining));
+  }
   assert.equal(openingMate(s, true), turns);
   assert.equal(openingMate(s, false), -turns);
   assert.deepEqual(evaluatePosition(s, book, true), { percent: 100, label: 'M' + turns });
@@ -82,7 +94,12 @@ for (const [pair, choices] of Object.entries(certificates)) {
 assert.equal(covered.size, 25);
 assert.equal(longest, 19);
 check(initial(), longest);
+assert.equal(openingMove(initial()), 12);
 const center = after(initial(), 12);
+assert.equal(openingMove(center), 16);
+assert.equal(openingMove(position), undefined);
+const mid = [...'mqmqh'].reduce((s, c) => after(s, c.charCodeAt(0) - 97), initial());
+assert.equal(openingMove(mid), 11);
 check(center, longest);
 for (const first of legal(initial())) {
   const s = after(initial(), first);

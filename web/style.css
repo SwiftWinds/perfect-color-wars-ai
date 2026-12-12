@@ -123,6 +123,7 @@ h1 img { display: block; margin: auto; width: min(46vw, 54svh, 490px); height: a
   pointer-events: none;
 }
 .utilities button { pointer-events: auto }
+.game-info, .analysis-tools { display: flex; align-items: center; gap: inherit }
 .controls { display: flex; align-items: center; gap: 12px }
 .key {
   --shadow: #cbd9ed;
@@ -142,9 +143,9 @@ h1 img { display: block; margin: auto; width: min(46vw, 54svh, 490px); height: a
   transition: transform .14s, box-shadow .14s, background-color .14s;
 }
 .utilities .key { min-height: 46px; border-radius: 30px; font-size: 16px }
-#best { margin-right: auto; gap: .35em; font-variant-numeric: tabular-nums }
+#best { gap: .35em; font-variant-numeric: tabular-nums }
 #best .icon { width: 24px; height: 24px }
-#eval-toggle { padding-inline: .85em }
+.analysis-tools .key { padding-inline: .85em }
 .switch {
   width: 32px;
   height: 19px;
@@ -161,8 +162,8 @@ h1 img { display: block; margin: auto; width: min(46vw, 54svh, 490px); height: a
   border-radius: 50%;
   transition: transform .16s;
 }
-#eval-toggle[aria-pressed=true] .switch { background: #1069d3 }
-#eval-toggle[aria-pressed=true] .switch::after { transform: translateX(13px) }
+.analysis-tools [aria-pressed=true] .switch { background: #1069d3 }
+.analysis-tools [aria-pressed=true] .switch::after { transform: translateX(13px) }
 #evaluation { width: var(--board-size); margin: 0 auto 8px }
 .eval-labels {
   display: grid;
@@ -425,6 +426,22 @@ h1 img { display: block; margin: auto; width: min(46vw, 54svh, 490px); height: a
   .playable:hover .orb:not(.empty) { transform: scale(1.07) }
   .playable:hover .orb.empty { opacity: .58; transform: scale(1) }
 }
+/* The star stays clear of the dots, including on a fully charged tile. */
+.cell.playable.recommended {
+  --face: #ffdf55;
+  --rim: #f2a12a;
+  box-shadow: inset 0 calc(-1 * var(--depth)) var(--rim), inset 0 3px #fff2a8;
+}
+.cell.recommended::after {
+  content: "";
+  position: absolute;
+  width: 36%;
+  aspect-ratio: 1;
+  right: -3%;
+  top: -4%;
+  background: url("move-star.svg") center / contain no-repeat;
+  pointer-events: none;
+}
 .playable:focus-visible .orb.empty { opacity: .58; transform: scale(1) }
 .tab > span:first-child { width: min(10vw, 135px); text-align: center }
 
@@ -509,7 +526,12 @@ dialog a {
   #help span { display: none }
   #help { padding: 0 0 3px; width: 46px }
   .utilities { gap: 6px }
-  #eval-toggle { padding-inline: 6px; font-size: 14px }
+  h1 img { max-width: 42vw }
+  .utilities .analysis-tools .key { padding-inline: 6px; font-size: 14px }
+}
+@media (min-aspect-ratio: 4/5) and (min-width: 741px) and (max-width: 990px) {
+  .analysis-tools .switch { display: none }
+  .analysis-tools .key[aria-pressed=true] { background: #ffda53; --shadow: #f6a833 }
 }
 @media (max-width: 880px) {
   .utilities .key { font-size: 15px; padding-inline: 12px }
@@ -536,7 +558,8 @@ dialog a {
     width: calc(100% - 30px);
     gap: 5px;
   }
-  #best { margin-right: 0 }
+  .game-info, .analysis-tools { display: contents }
+  #help { order: 1 }
   .utilities .key { min-height: 44px; font-size: 14px }
   #order button { font-size: clamp(15px, 4.2vw, 18px) }
   header { align-self: center }
@@ -582,12 +605,26 @@ dialog a {
   #order button { min-height: 38px }
   .score .tab { height: 42px }
 }
-@media (max-width: 405px) {
-  .utilities .key, #eval-toggle { padding-inline: 8px; gap: 5px }
-}
-@media (max-width: 355px) {
+@media (max-width: 540px) {
   #help span { display: none }
-  #help { width: 44px }
+  #help { width: 44px; padding-inline: 0 }
+  .utilities .key { padding-inline: 8px; gap: 5px }
+}
+@media (max-width: 440px) {
+  #best .best-text { display: none }
+  .utilities { width: calc(100% - 22px) }
+  .utilities .key { padding-inline: 6px }
+}
+@media (max-width: 390px) {
+  .switch { width: 26px; height: 16px }
+  .switch::after { width: 10px; height: 10px }
+  .analysis-tools [aria-pressed=true] .switch::after { transform: translateX(10px) }
+  #help { flex: none }
+}
+@media (max-width: 365px) {
+  .analysis-tools .bar-text { display: none }
+  .utilities .key { font-size: 13px; padding-inline: 4px; gap: 3px }
+  #best .icon { width: 21px }
 }
 @media (max-width: 380px) {
   .score img { width: min(17vw, 66px); left: 1vw }
@@ -595,7 +632,6 @@ dialog a {
   .tab strong { min-width: 1.5em }
   .controls .key { padding-inline: 10px }
   .controls { gap: 8px }
-  .utilities { width: calc(100% - 22px) }
   .turn-caption { font-size: 17px; gap: 6px }
   dialog { padding: 24px 16px; font-size: 15px }
   dialog h2 { font-size: 24px }
@@ -633,26 +669,23 @@ dialog a {
   h1 { display: none }
   #order { margin-top: 0 }
   #order button { min-height: 36px; padding-inline: .8em; font-size: 14px }
-  #best { margin: 0 }
-  #help span { display: none }
+  .game-info, .analysis-tools { display: flex; align-items: center; gap: 5px }
+  #best .best-text, #help span, .analysis-tools .switch { display: none }
   #help { padding-inline: 0; width: 44px }
-  #eval-toggle { padding-inline: 7px }
-  #eval-toggle .switch { display: none }
-  #eval-toggle[aria-pressed=true] { background: #ffda53; --shadow: #f6a833 }
+  .analysis-tools .key[aria-pressed=true] { background: #ffda53; --shadow: #f6a833 }
   .utilities {
     position: absolute;
     grid-row: auto;
     width: var(--width);
     top: calc(env(safe-area-inset-top) + 4svh);
     display: grid;
-    grid-template-columns: var(--wing) 1fr auto auto;
-    gap: 5px;
-    padding-right: calc(var(--wing) * .5 - 59px);
+    grid-template-columns: var(--wing) var(--wing);
     justify-items: center;
     justify-content: space-between;
   }
-  #eval-toggle { grid-column: 3 }
   .utilities .key, .controls .key { font-size: 14px; padding-inline: 11px; min-height: 44px; gap: 5px }
+  .analysis-tools .key { padding-inline: 6px }
+  .analysis-tools .bar-text { display: none }
   .scores {
     --tab-width: min(84%, 230px);
     --art: min(27svh, 20vw);
@@ -677,6 +710,7 @@ dialog a {
 @media (min-width: 480px) and (max-width: 660px) and (max-height: 600px) and (min-aspect-ratio: 11/10) {
   #order button { min-height: 36px; padding-inline: .4em; font-size: 13px }
   .utilities .key, .controls .key { padding-inline: 6px; gap: 3px; font-size: 13px }
+  .analysis-tools .key { padding-inline: 4px }
   #undo { right: calc(var(--sides) + var(--board-size) + var(--wing) * 1.5 - 11px) }
   #sound { left: calc(var(--sides) + var(--wing) * .5 + 18px) }
 }

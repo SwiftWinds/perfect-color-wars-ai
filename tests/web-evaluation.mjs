@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initial, key, legal, play, winner } from '../web/game.mjs';
 import { firstMove, lookup } from '../web/first.mjs';
-import { evaluatePosition, mergeAnalysis, positionProof } from '../web/evaluation.mjs';
+import { evaluatePosition, mergeAnalysis, positionProof, quickMove } from '../web/evaluation.mjs';
 
 const read = name => JSON.parse(fs.readFileSync(new URL('../proofs/' + name, import.meta.url)));
 const book = read('book.json');
@@ -29,7 +29,9 @@ for (const move of legal(lost)) {
   entries[id] = book.entries[id];
 }
 const longest = Math.max(...Object.values(entries).map(row => row[2]));
-assert.deepEqual(positionProof(lost, { entries }), { score: -1, rank: longest + 1 });
+const delayed = positionProof(lost, { entries });
+assert.deepEqual(delayed, { score: -1, move: 7, rank: longest + 1 });
+assert.equal(entries[key(play(lost, delayed.move).state)][2], longest);
 const win = history('mqmqhlhrhlc');
 const child = play(win, 12).state;
 const id = key(child);
@@ -51,6 +53,16 @@ for (const sign of [-1, 1]) {
   assert.equal(mergeAnalysis(current, exact), exact);
   assert.equal(mergeAnalysis(exact, { depth: 27, bound: sign * 15 }), exact);
 }
+// A shorter proof keeps the move that earned it, even if the prior
+// worker reaches a deeper horizon. Move zero is a valid recommendation.
+const improved = mergeAnalysis({ depth: 11, bound: 27, move: 12 }, { bound: 14, move: 8 });
+assert.equal(improved.move, 8);
+assert.equal(mergeAnalysis(improved, { depth: 13, bound: 17, move: 12 }).move, 8);
+assert.equal(mergeAnalysis(improved, { depth: 13, estimate: 0.4, move: 11 }).move, 8);
+assert.equal(mergeAnalysis(improved, { depth: 13, bound: 10, move: 0 }).move, 0);
+assert.equal(mergeAnalysis(improved, { depth: 13, mate: 7, move: 2 }).move, 2);
+assert.equal(mergeAnalysis({ depth: 2, bound: -4, move: 3 }, { depth: 4, bound: -4, move: 0 }).move, 0);
+
 assert.equal(firstMove(initial(), book), 12);
 assert.equal(firstMove(history('mymy'), book, 24), 17); // Reflected proof
 for (const reply of legal(history('m'))) {
@@ -67,6 +79,8 @@ for (const reply of legal(history('m'))) {
 // and in a different game avoid the only move that loses on the next reply.
 const attack = history('mqmqhphvhpmvnpnrgrcwilcq');
 assert.equal(firstMove(attack, book, 16), 13);
+assert.equal(quickMove(attack), 13);
+assert.equal(positionProof(attack, book).move, 13);
 assert.equal(evaluatePosition(attack, book, true).label, '−M1');
 const end = play(attack, 13).state;
 assert.deepEqual(evaluatePosition(end, book, true), { percent: 0, label: 'AI won' });
@@ -85,6 +99,8 @@ assert.equal(firstMove(defense, book, 16), 9);
 
 assert.deepEqual(evaluatePosition(history('mcmc'), book, true), { percent: 51, label: '+0.1' });
 assert.deepEqual(evaluatePosition(history('mcmc'), book, true, { estimate: 0 }), { percent: 50, label: '0.0' });
+assert(legal(defense).includes(quickMove(defense)));
+assert.equal(quickMove(end), undefined);
 const ahead = evaluatePosition(defense, book, true);
 const behind = evaluatePosition(defense, book, false);
 assert.match(ahead.label, /^\+\d\.\d$/);

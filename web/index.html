@@ -29,19 +29,26 @@
     </div>
   </header>
   <div class="utilities">
-    <button id="best" class="key" aria-haspopup="dialog" title="Personal leaderboard">
-      <svg class="icon" aria-hidden="true"><use href="#trophy"/></svg>
-      Best <span id="best-count">–</span>
-    </button>
-    <button id="eval-toggle" class="key" aria-pressed="false" aria-controls="evaluation">
-      Eval bar <span class="switch" aria-hidden="true"></span>
-    </button>
-    <button id="help" class="key" aria-label="How to play" aria-haspopup="dialog">
-      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="9.5"/><path d="M9.3 9a2.8 2.8 0 1 1 4.1 2.4c-1 .6-1.4 1-1.4 1.9m0 3.1v.1"/>
-      </svg>
-      <span>How to play</span>
-    </button>
+    <div class="game-info">
+      <button id="best" class="key" aria-haspopup="dialog" title="Personal leaderboard">
+        <svg class="icon" aria-hidden="true"><use href="#trophy"/></svg>
+        <span class="best-text">Best</span> <span id="best-count">–</span>
+      </button>
+      <button id="help" class="key" aria-label="How to play" aria-haspopup="dialog">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.5"/><path d="M9.3 9a2.8 2.8 0 1 1 4.1 2.4c-1 .6-1.4 1-1.4 1.9m0 3.1v.1"/>
+        </svg>
+        <span>How to play</span>
+      </button>
+    </div>
+    <div class="analysis-tools" role="group" aria-label="Analysis">
+      <button id="eval-toggle" class="key" aria-pressed="false" aria-controls="evaluation" aria-label="Eval bar">
+        <span>Eval<span class="bar-text"> bar</span></span> <span class="switch" aria-hidden="true"></span>
+      </button>
+      <button id="move-toggle" class="key" aria-pressed="false" aria-controls="board" title="Show the best move found so far">
+        Best move <span class="switch" aria-hidden="true"></span>
+      </button>
+    </div>
   </div>
   <div class="scores" aria-label="Tiles held" role="group">
     <div class="score blue-score">
@@ -56,6 +63,7 @@
   <div class="board-wrap">
     <div id="board" class="board" role="group" aria-label="Color Wars board" aria-describedby="board-keys"></div>
     <span id="board-keys" class="sr-only">Use the arrow keys to move and Enter or Space to play a tile</span>
+    <span id="move-hint" class="sr-only" role="status"></span>
     <div id="flights" aria-hidden="true"></div>
   </div>
   <div class="turn-area">
@@ -116,6 +124,7 @@
       </li>
     </ol>
     <p>Scores count tiles. Lose your last tile and the round ends. Each move you make counts as one turn</p>
+    <p>Turn on <b>Best move</b> to mark the suggested tile with a gold star. The suggestion can change as the game looks further ahead</p>
     <p>Turn on <b>Eval bar</b> for live analysis. Positive scores favor you, negative scores favor the AI and 0.0 is even. Depth counts individual moves checked ahead.</p>
     <p><b>M19</b> means you can force a win within 19 of your turns. <b>−M19</b> means the AI can. The count is the best found so far. It can drop as the search finds faster wins</p>
     <form method="dialog"><button class="key primary">Back to game</button></form>

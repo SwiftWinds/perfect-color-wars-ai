@@ -32,6 +32,7 @@ export function* analyze(state, second, proof, book) {
     return;
   }
   const root = state.ply < 2 ? state : pack(state);
+  let rootMove;
   // Keep memory bounded even when the same board is left open for hours.
   // Verify all 75 bits before using a hit. Only equal horizons share scores.
   const table = new Array(1 << 17);
@@ -43,7 +44,11 @@ export function* analyze(state, second, proof, book) {
       for (const move of legal(s)) {
         const child = play(s, move).state;
         const next = child.ply === 2 ? pack(child) : child;
-        alpha = Math.max(alpha, -search(next, depth - 1, -beta, -alpha));
+        const score = -search(next, depth - 1, -beta, -alpha);
+        if (score > alpha) {
+          alpha = score;
+          if (s === root) rootMove = move;
+        }
         if (alpha >= beta) break;
       }
       return alpha;
@@ -57,7 +62,7 @@ export function* analyze(state, second, proof, book) {
     let preferred = 0;
     if (entry && entry.own === s.own && entry.lo === s.lo && entry.hi === s.hi) {
       preferred = entry.move;
-      if (entry.depth === depth && (!entry.bound ||
+      if (s !== root && entry.depth === depth && (!entry.bound ||
           (entry.bound === 1 && entry.score >= beta) ||
           (entry.bound === -1 && entry.score <= alpha))) return entry.score;
     }
@@ -78,6 +83,7 @@ export function* analyze(state, second, proof, book) {
     }
     const bound = score <= start ? -1 : score >= beta ? 1 : 0;
     table[slot] = { own: s.own, lo: s.lo, hi: s.hi, depth, score, bound, move };
+    if (s === root) rootMove = 31 - Math.clz32(move);
     return score;
   }
 
@@ -85,27 +91,27 @@ export function* analyze(state, second, proof, book) {
     const value = search(root, depth, -Infinity, Infinity) * (humanToMove ? 1 : -1);
     if (Math.abs(value) >= mate) {
       const plies = depth - (Math.abs(value) - mate);
-      yield { depth, mate: Math.sign(value) * Math.ceil(plies / 2) };
+      yield { depth, mate: Math.sign(value) * Math.ceil(plies / 2), move: rootMove };
       return;
     }
-    yield { depth, estimate: value };
+    yield { depth, estimate: value, move: rootMove };
   }
 }
 
 // Follow the certified attack and EVERY defense, children first. A
 // compressed certificate can omit continuations. Keep its guarantee at
 // those leaves, as well as at the size limit, without guessing any moves.
-function strategy(state, proof, book) {
+function strategy(state, proof, book, root) {
   const seen = new Map(), nodes = [];
   function visit(s, rank) {
     const id = key(s);
     if (seen.has(id)) return seen.get(id);
-    const node = { position: pack(s), rank, children: [] };
+    const node = { position: s === state ? root : pack(s), rank, children: [] };
     seen.set(id, node);
     if (rank > 1 && seen.size < 4096) {
       const attack = rank % 2 === 1;
       const entry = attack && (s === state ? proof : lookup(s, book));
-      if (!attack || (entry?.score === 1 && entry.rank <= rank)) {
+      if (!attack || (entry?.score === 1 && entry.move != null && entry.rank <= rank)) {
         if (attack) node.rank = entry.rank;
         for (const move of attack ? [entry.move] : legal(s)) {
           const child = play(s, move).state;
@@ -124,6 +130,9 @@ function strategy(state, proof, book) {
 // and try to shorten individual branches of the known winning strategy.
 function* mateDistance(state, proof, humanToMove, book) {
   const root = pack(state);
+  // A winning choice proves the current ceiling. A losing player keeps
+  // the last defense that ruled out a shorter win, even once all moves lose.
+  let move = proof.move ?? (proof.score === -1 ? legal(state)[0] : undefined);
   let remaining = Infinity;
   const size = 1 << 19;
   const owners = new Uint32Array(size), lows = new Uint32Array(size), highs = new Uint32Array(size);
@@ -141,7 +150,8 @@ function* mateDistance(state, proof, humanToMove, book) {
     const slot = (Math.imul(own, 0x9e3779b1) ^ Math.imul(lo, 0x85ebca6b) ^
       Math.imul(hi, 0xc2b2ae35)) >>> 13;
     const attacking = depth % 2 === 1;
-    if (owners[slot] === own && lows[slot] === lo && highs[slot] === hi) {
+    // Cache entries store only bounds. At the root we need the move too.
+    if (s !== root && owners[slot] === own && lows[slot] === lo && highs[slot] === hi) {
       // A win at d works at d+2, and a defense at d works at d-2.
       // Opposite parity would ask about the other player on this board.
       const bound = bounds[slot];
@@ -151,12 +161,18 @@ function* mateDistance(state, proof, humanToMove, book) {
       }
     }
 
-    const { children, scores } = stack[depth] ??= { children: [], scores: new Int32Array(25) };
+    const { children, scores, choices } = stack[depth] ??= {
+      children: [], scores: new Int32Array(25), choices: new Uint8Array(25)
+    };
     let n = 0;
     // On the last move only a burst can eliminate the opponent.
     for (let moves = depth === 1 ? own & lo & hi : own; moves; moves &= moves - 1) {
-      const next = step(s, 31 - Math.clz32(moves & -moves));
-      if (!next.own) return attacking;
+      const square = 31 - Math.clz32(moves & -moves);
+      const next = step(s, square);
+      if (!next.own) {
+        if (s === root) move = square;
+        return attacking;
+      }
       if (depth === 1) continue;
       const score = strength((next.hi | next.lo) ^ next.own, next.lo, next.hi)
         - strength(next.own, next.lo, next.hi);
@@ -164,10 +180,12 @@ function* mateDistance(state, proof, humanToMove, book) {
       while (i && score > scores[i - 1]) {
         children[i] = children[i - 1];
         scores[i] = scores[i - 1];
+        choices[i] = choices[i - 1];
         i--;
       }
       children[i] = next;
       scores[i] = score;
+      choices[i] = square;
     }
     // One winning attack suffices. The defender gets every legal reply.
     let won = !attacking;
@@ -176,6 +194,7 @@ function* mateDistance(state, proof, humanToMove, book) {
       // An interrupted probe proves nothing about this node. Never cache it.
       if (result === undefined) return;
       if (result === attacking) {
+        if (s === root) move = choices[i];
         won = attacking;
         break;
       }
@@ -189,12 +208,15 @@ function* mateDistance(state, proof, humanToMove, book) {
 
   let nodes;
   function shorten(budget) {
-    nodes ??= strategy(state, proof, book);
+    nodes ??= strategy(state, proof, book, root);
     let total = 1000000;
     for (const node of nodes) {
       // One child for an attack, the slowest possible reply for a defense.
       if (node.children.length) {
         const longest = Math.max(...node.children.map(child => child.rank));
+        // An improved child belongs to the original certified attack.
+        // A successful local probe below can select a different move.
+        if (node.position === root && proof.score === 1 && 1 + longest < node.rank) move = proof.move;
         node.rank = Math.min(node.rank, 1 + longest);
       }
       if (node.rank < 3 || node.rank % 2 === 0 || total <= 0) continue;
@@ -212,12 +234,12 @@ function* mateDistance(state, proof, humanToMove, book) {
   const sign = humanToMove ? proof.score : -proof.score;
   let rank = proof.rank;
   for (let depth = proof.score === 1 ? 1 : 2; ; depth += 2) {
-    if (depth === rank || canFinish(root, depth)) {
-      yield { depth, mate: sign * Math.ceil(depth / 2) };
+    if ((depth === rank && move != null) || canFinish(root, depth)) {
+      yield { depth, mate: sign * Math.ceil(depth / 2), move };
       return;
     }
     if (!rank) {
-      yield { depth };
+      yield move == null ? { depth } : { depth, move };
       continue;
     }
     // Between complete depths, spend progressively more on local proofs.
@@ -229,9 +251,10 @@ function* mateDistance(state, proof, humanToMove, book) {
     const bound = sign * Math.ceil(rank / 2);
     if (depth + 2 === rank) {
       // The next possible finish is guaranteed and all faster ones failed.
-      yield { depth, mate: bound };
+      if (move == null) canFinish(root, rank);
+      yield { depth, mate: bound, move };
       return;
     }
-    yield { depth, bound };
+    yield { depth, bound, move };
   }
 }

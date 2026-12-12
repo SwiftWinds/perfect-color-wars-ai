@@ -5,9 +5,10 @@ import { lookup, maps } from './first.mjs';
 // scripts/verify-opening.mjs. A strategy-book rank alone is only a ceiling.
 // Count turns by player two, including that player's opening placement.
 const openingLines = [
-  // Placement pair, total winning turns, and any further proved continuation.
-  [[0, 6], 2], [[1, 7], 5], [[2, 6], 8], [[6, 12], 12], [[7, 13], 19],
-  [[12, 16], 19, [7, 11, 7, 17, 7, 11]]
+  // Placement pair, winning turns, then the continuation after both
+  // bursts. The final square is a hint, not another solved position.
+  [[0, 6], 2], [[1, 7], 5, [0]], [[2, 6], 8, [3]], [[6, 12], 12, [1]],
+  [[7, 13], 19, [2]], [[12, 16], 19, [7, 11, 7, 17, 7, 11, 2]]
 ];
 // The game key normalizes the player to move. Distances here always
 // count turns by player two, so keep the turn number as well.
@@ -20,20 +21,32 @@ function indexOpenings() {
       let state = initial();
       // Each player’s first burst is their only legal move.
       for (const square of [first, reply, first, reply, ...rest]) {
+        const id = openingKey(state);
+        if (!table.has(id)) {
+          table.set(id, { turns: turns - Math.floor(state.ply / 2), move: map[square] });
+        }
         state = play(state, map[square]).state;
         if (winner(state)) break;
-        table.set(openingKey(state), turns - Math.floor(state.ply / 2));
       }
     }
   }
-  table.set(openingKey(initial()), Math.max(...openingLines.map(([, turns]) => turns)));
+  // Center is a longest defense and matches the AI's first placement.
+  table.set(openingKey(initial()), { turns: Math.max(...openingLines.map(([, n]) => n)), move: 12 });
   return table;
 }
 
-export function openingMate(state, second) {
+function openingEntry(state) {
   if (state.ply > 10) return;
   openings ??= indexOpenings();
-  const turns = openings.get(openingKey(state));
+  return openings.get(openingKey(state));
+}
+
+export function openingMove(state) {
+  return openingEntry(state)?.move;
+}
+
+export function openingMate(state, second) {
+  const turns = openingEntry(state)?.turns;
   if (turns) return second ? turns : -turns;
 }
 
@@ -67,13 +80,16 @@ function numeric(lead) {
 export function positionProof(state, book) {
   if (state.ply < 2 || winner(state)) return;
   let best = book && lookup(state, book);
-  let longest = 0, allLose = true;
+  let longest = 0, defense, allLose = true;
   for (const move of legal(state)) {
     const child = play(state, move).state;
     if (winner(child)) return { score: 1, move, rank: 1 };
     const reply = book && lookup(child, book);
     if (reply?.score === 1) {
-      longest = Math.max(longest, reply.rank);
+      if (reply.rank > longest) {
+        longest = reply.rank;
+        defense = move;
+      }
     } else {
       allLose = false;
       if (reply && (!best || reply.rank + 1 < best.rank)) {
@@ -81,7 +97,23 @@ export function positionProof(state, book) {
       }
     }
   }
-  if (allLose && (!best || longest + 1 < best.rank)) return { score: -1, rank: longest + 1 };
+  if (allLose && (!best || longest + 1 < best.rank)) return { score: -1, move: defense, rank: longest + 1 };
+  return best;
+}
+
+// A one-move estimate while the worker starts, or if workers are unavailable.
+// Immediate wins and known strategies always take precedence.
+export function quickMove(state) {
+  const mover = state.ply % 2 ? -1 : 1;
+  let best, value = -Infinity;
+  for (const move of legal(state)) {
+    const next = play(state, move).state;
+    const score = winner(next) ? 1 : mover * balance(next);
+    if (score > value) {
+      value = score;
+      best = move;
+    }
+  }
   return best;
 }
 
@@ -102,6 +134,12 @@ export function mergeAnalysis(previous, update) {
   if (!deeper && !tighter) return previous;
   const next = deeper ? { ...update } : { ...previous };
   next.bound = tighter ? update.bound : previous.bound;
+  // A faster guaranteed win must keep its own first move even if an
+  // older search later reports a deeper but weaker result.
+  if (tighter && update.move != null) next.move = update.move;
+  else if (previous.bound && update.bound !== previous.bound && previous.move != null) {
+    next.move = previous.move;
+  }
   return next;
 }
 

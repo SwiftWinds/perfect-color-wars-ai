@@ -12,11 +12,13 @@ You play second by default. You’re blue and the red AI opens in the center. Yo
 
 The AI replies as soon as your move finishes. When it opens, it uses saved moves and a short search that can miss a win. Reloading restores the moves actually played, including games started with an older version
 
+**Best move** is off by default. Turn it on to mark one suggested tile with a gold star on your turn. The suggestion follows the best move found so far, including the longest defense the engine can find in a losing position. It works independently of the eval bar and remembers your choice in this browser
+
 **Eval bar** is off by default and remembers your choice in this browser. Positive numbers favor you (blue), negative numbers favor the AI (red) and 0.0 is even. These scores estimate board strength from tile ownership, dots and neighboring squares. A full bar marks a proven win
 
 **M19** means you can force a win within 19 of your turns against any defense. **−M19** means the AI can. The number is the best guarantee found so far and can only decrease on the same board. The starting count includes the winning side’s placement. Following a different strategy can change the outcome
 
-The browser looks up exact opening distances immediately. On other boards, a worker keeps searching while the bar is on and the game is waiting for you. A verified strategy supplies an initial count. The worker tries to shorten individual branches, keeping the slowest defense, while it also rules out faster wins from the current board. Depth counts individual moves by both players. The search stops when it proves the shortest win, you move, the tab is hidden or you turn the bar off. It runs independently of move selection
+The browser looks up exact opening distances immediately. On other boards, a worker keeps searching while either analysis option is on and the game is waiting for you. A verified strategy supplies an initial count. The worker tries to shorten individual branches, keeping the slowest defense, while it also rules out faster wins from the current board. Depth counts individual moves by both players. The search stops when it proves the shortest win, you move, the tab is hidden or you turn both options off. It runs independently of move selection
 
 The website lives in `web/` and uses the verified strategies in `proofs/`. No AI API or backend is required. The browser handles the game and animation locally
 
@@ -80,7 +82,7 @@ Outside those books the AI searches one move deeper at a time, up to 12 individu
 
 The optional evaluation bar can also consult additional proofs. Those downloads and the background analysis never affect the computer’s moves. The standalone exact solver in `web/exact.mjs` remains available for proof checks
 
-In each additional proof, `start` is a row-major move history using `a` through `y`. `win` reports whether the side to move can force victory. `choices` contains one letter per newly visited winning position in depth-first order. The checker reconstructs every reply to each winning move, rejects cycles and verifies all terminal outcomes. The browser downloads the resulting index only when the evaluation bar is enabled for diagonal or middle-of-edge placements
+In each additional proof, `start` is a row-major move history using `a` through `y`. `win` reports whether the side to move can force victory. `choices` contains one letter per newly visited winning position in depth-first order. The checker reconstructs every reply to each winning move, rejects cycles and verifies all terminal outcomes. The browser downloads the resulting index only when either analysis option is enabled for diagonal or middle-of-edge placements
 
 ## Verify it yourself
 

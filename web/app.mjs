@@ -1,6 +1,7 @@
 import { firstMove } from './first.mjs';
 import {
-  evaluatePosition, loadBounds, loadLines, mergeAnalysis, openingMate, positionProof, signedBound
+  evaluatePosition, loadBounds, loadLines, mergeAnalysis, openingMate, openingMove,
+  positionProof, quickMove, signedBound
 } from './evaluation.mjs';
 import { readRecords, recordRound, turnsSurvived } from './records.mjs';
 import { initial, winner, legal, play, aiMove, adjacent } from './game.mjs';
@@ -14,6 +15,7 @@ const display = value => second ? -value : value;
 const computerMove = () => second ? firstMove(state, book, history[1]) : aiMove(state, book);
 const storage = { get(key) { try { return localStorage.getItem(key); } catch { return null; } }, set(key, value) { try { localStorage.setItem(key, value); } catch {} }, remove(key) { try { localStorage.removeItem(key); } catch {} } };
 let showEval = storage.get('colorwars-eval') === 'true';
+let showMove = storage.get('colorwars-best-move') === 'true';
 let sound = storage.get('colorwars-sound') !== 'false', audio;
 let roundId = crypto.randomUUID(), records = readRecords(storage.get('colorwars-records'));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -308,7 +310,23 @@ function stopAnalysis() {
   analyst?.terminate();
   analyst = undefined;
 }
+let recommended;
+function displayMove() {
+  const cell = board.children[analysis?.move];
+  const next = showMove && cell?.classList.contains('playable') ? cell : undefined;
+  if (recommended === next) return;
+  recommended?.classList.remove('recommended');
+  recommended?.removeAttribute('aria-describedby');
+  recommended = next;
+  recommended?.classList.add('recommended');
+  recommended?.setAttribute('aria-describedby', 'move-hint');
+  const i = analysis?.move;
+  $('move-hint').textContent = next
+    ? `Best move, row ${Math.floor(i / 5) + 1}, column ${i % 5 + 1}` : '';
+}
 function displayEvaluation() {
+  displayMove();
+  if ($('evaluation').hidden) return;
   const { percent, label } = evaluatePosition(state, book, second, analysis);
   const turns = analysis?.mate ?? analysis?.bound;
   const moves = Math.abs(turns);
@@ -326,22 +344,26 @@ function displayEvaluation() {
 }
 function updateEvaluation() {
   $('eval-toggle').setAttribute('aria-pressed', String(showEval));
+  $('move-toggle').setAttribute('aria-pressed', String(showMove));
   $('evaluation').hidden = !showEval || !book;
-  const active = showEval && book && !busy && !winner(state) && !document.hidden;
+  const enabled = (showEval || showMove) && book;
+  const active = enabled && humanTurn() && !busy && !winner(state) && !document.hidden;
   if (!active || analyzedState !== state) stopAnalysis();
   if (analyzedState !== state) {
     analyzedState = state;
     analysis = undefined;
   }
-  if ($('evaluation').hidden) return;
-  const mate = analysis?.mate ?? openingMate(state, second);
+  if (!enabled) return displayMove();
+  const mate = openingMate(state, second);
   let proof;
-  if (mate) analysis = { mate };
-  else if (!analysis || (active && !analyst)) {
+  if (mate) analysis = { mate, move: openingMove(state) };
+  else if (!analysis || (active && !analyst && !analysis.mate)) {
     proof = positionProof(state, book);
     const bound = signedBound(state, second, proof);
-    analysis = Math.abs(bound) === 1 ? { mate: bound } : mergeAnalysis(analysis, { bound });
+    const move = proof?.move;
+    analysis = Math.abs(bound) === 1 ? { mate: bound, move } : mergeAnalysis(analysis, { bound, move });
   }
+  if (showMove && active && analysis.move == null) analysis.move = quickMove(state);
   if (active && !analyst && !analysis.mate) {
     try {
       const worker = new Worker(new URL('./analysis-worker.mjs', import.meta.url), { type: 'module' });
@@ -367,7 +389,7 @@ function updateEvaluation() {
     // only for a shorter guarantee or a newly proved winner on this board.
     const current = state;
     function refresh(loaded) {
-      if (!loaded || state !== current || !showEval || analysis?.mate) return;
+      if (!loaded || state !== current || !(showEval || showMove) || analysis?.mate) return;
       const bound = signedBound(state, second, positionProof(state, book));
       if (!bound || Math.abs(bound) >= Math.abs(analysis?.bound ?? Infinity)) return;
       stopAnalysis();
@@ -384,6 +406,11 @@ window.addEventListener('pageshow', updateEvaluation);
 $('eval-toggle').addEventListener('click', () => {
   showEval = !showEval;
   storage.set('colorwars-eval', String(showEval));
+  updateEvaluation();
+});
+$('move-toggle').addEventListener('click', () => {
+  showMove = !showMove;
+  storage.set('colorwars-best-move', String(showMove));
   updateEvaluation();
 });
 function updateSound() {
