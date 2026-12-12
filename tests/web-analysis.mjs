@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { lookup } from '../web/first.mjs';
 import { analyze } from '../web/analysis.mjs';
 import { evaluatePosition } from '../web/evaluation.mjs';
-import { initial, key, legal, play, winner } from '../web/game.mjs';
+import { decode, initial, key, legal, play, winner } from '../web/game.mjs';
 
 const replay = moves => moves.reduce((s, m) => play(s, m).state, initial());
 // Two real, reachable Play second positions. The shorter game has a longer mate.
@@ -64,3 +66,44 @@ for (const state of [initial(), replay([12]), replay([12,2,12,2])]) {
   }
 }
 console.log('Verified exact M2 and M5, optimal defenses, signed scores and deepening search');
+
+// The Play first screenshot has a book proof of at most 24 AI moves.
+// The shortest force is 11 against the best defense, not the book rank.
+const book = JSON.parse(fs.readFileSync(new URL('../proofs/book.json', import.meta.url)));
+const turnSix = replay([12,16,12,16,7,11,7,17,13,17]);
+assert.deepEqual(turnSix.board, [0,0,0,0,0, 0,0,3,0,0, 0,-3,-1,2,0, -1,-1,0,-1,0, 0,-1,-1,0,0]);
+const proof = lookup(turnSix, book);
+assert.equal(proof.rank, 48);
+const distance = analyze(turnSix, false, proof.score);
+for (let depth = 2; depth <= 20; depth += 2) {
+  const step = distance.next().value;
+  assert.deepEqual(step, { depth });
+  assert.equal(evaluatePosition(turnSix, book, false, step).label, 'AI can force a win');
+}
+const mate = distance.next().value;
+assert.deepEqual(mate, { depth: 22, mate: -11 });
+assert.equal(evaluatePosition(turnSix, book, false, mate).label, '−M11');
+assert(distance.next().done);
+
+// Compare the specialized search with full-window analysis across both
+// seats, each winner, and both sides to move. Stop at the certified bound.
+function result(search, rank) {
+  for (const step of search) {
+    if (step.mate) return step;
+    assert(step.depth < rank);
+  }
+  assert.fail('Missing mate');
+}
+for (let rank = 1; rank <= 8; rank++) {
+  const cases = Object.entries(book.entries).filter(([id, e]) => id.length === 20 && e[2] === rank);
+  for (let i = 0; i < 4; i++) {
+    const [id, [score]] = cases[Math.floor(cases.length * i / 4)];
+    const s = decode(id);
+    if (i % 2) {
+      s.ply = 3;
+      s.board = s.board.map(v => -v);
+    }
+    assert.deepEqual(result(analyze(s, i >= 2, score), rank), result(analyze(s, i >= 2), rank));
+  }
+}
+console.log('Verified −M11 and shortest-win search against full analysis');

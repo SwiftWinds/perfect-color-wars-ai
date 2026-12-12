@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initial, legal, play, winner } from '../web/game.mjs';
-import { evaluatePosition, fallbackMove } from '../web/evaluation.mjs';
+import { firstMove } from '../web/first.mjs';
+import { evaluatePosition } from '../web/evaluation.mjs';
 
 const read = name => JSON.parse(fs.readFileSync(new URL('../proofs/' + name, import.meta.url)));
 const book = read('book.json');
@@ -16,14 +17,14 @@ for (const [text, secondWins] of [['', true], ['m', true], ['mq', true], ['ma', 
       : { percent: 0, label: 'AI can force a win' });
   }
 }
-assert.equal(fallbackMove(initial(), book), 12);
-assert.equal(fallbackMove(history('mymy'), book), 17); // Reflected proof
+assert.equal(firstMove(initial(), book), 12);
+assert.equal(firstMove(history('mymy'), book, 24), 17); // Reflected proof
 for (const reply of legal(history('m'))) {
   let state = play(history('m'), reply).state;
-  assert.equal(fallbackMove(state, book), 12);
+  assert.equal(firstMove(state, book, reply), 12);
   while (!winner(state) && state.ply < 80) {
-    const move = state.ply % 2 ? legal(state)[0] : fallbackMove(state, book);
-    if (state.ply % 2 === 0) assert.equal(fallbackMove(state, book), move);
+    const move = state.ply % 2 ? legal(state)[0] : firstMove(state, book, reply);
+    if (state.ply % 2 === 0) assert.equal(firstMove(state, book, reply), move);
     state = play(state, move).state;
   }
 }
@@ -31,13 +32,13 @@ for (const reply of legal(history('m'))) {
 // Real continuations outside the basic book. Take the only immediate win,
 // and in a different game avoid the only move that loses on the next reply.
 const attack = history('mqmqhphvhpmvnpnrgrcwilcq');
-assert.equal(fallbackMove(attack, book), 13);
+assert.equal(firstMove(attack, book, 16), 13);
 assert.equal(evaluatePosition(attack, book, true).label, 'AI can force a win');
 const end = play(attack, 13).state;
 assert.deepEqual(evaluatePosition(end, book, true), { percent: 0, label: 'AI won' });
 assert.deepEqual(evaluatePosition(end, book, false), { percent: 100, label: 'You won' });
-assert.throws(() => fallbackMove(end, book));
-assert.throws(() => fallbackMove(history('m'), book));
+assert.throws(() => firstMove(end, book));
+assert.throws(() => firstMove(history('m'), book));
 
 const defense = history('mqmqnlnrnlsroqovogimts');
 assert.deepEqual(legal(defense), [8, 9]);
@@ -46,7 +47,7 @@ const loses = move => {
   return legal(child).some(m => winner(play(child, m).state));
 };
 assert(loses(8) && !loses(9));
-assert.equal(fallbackMove(defense, book), 9);
+assert.equal(firstMove(defense, book, 16), 9);
 
 assert.deepEqual(evaluatePosition(history('mcmc'), book, true), { percent: 51, label: '+0.1' });
 assert.deepEqual(evaluatePosition(history('mcmc'), book, true, { estimate: 0 }), { percent: 50, label: '0.0' });

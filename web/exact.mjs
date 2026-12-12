@@ -1,4 +1,4 @@
-// Exact first-seat search, run off the UI thread. Fast proof-number search
+// Exact first-seat solver for verification. Fast proof-number search
 // and exhaustive minimax share no heuristic conclusions.
 import { key, legal, play, winner } from './game.mjs';
 import { distinctMoves, lookup } from './first.mjs';
@@ -11,7 +11,7 @@ const index = bits => 31 - Math.clz32(bits & -bits);
 function neighbors(bits) {
   return ((bits & ~right) << 1 | (bits & ~left) >>> 1 | bits << 5 | bits >>> 5) & all;
 }
-function count(x) {
+export function count(x) {
   x -= (x >>> 1) & 0x55555555;
   x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
   return Math.imul((x + (x >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;

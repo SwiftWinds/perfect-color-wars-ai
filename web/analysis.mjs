@@ -1,6 +1,6 @@
-// Iterative deepening for the optional evaluation bar. The move-making
-// worker has a separate clock. A score at the horizon is always an estimate.
-import { pack, step } from './exact.mjs';
+// Iterative deepening for the optional evaluation bar runs independently
+// of move selection. A score at the horizon is always an estimate.
+import { count, pack, step } from './exact.mjs';
 import { legal, play, winner } from './game.mjs';
 import { tileValue } from './evaluation.mjs';
 
@@ -21,10 +21,14 @@ function estimate({ own, lo, hi }) {
 // The root is always searched with a full window. A nonterminal leaf can
 // never supply a mate score, even if it has a known strategy-book bound.
 const mate = 2;
-export function* analyze(state, second) {
+export function* analyze(state, second, provenScore = 0) {
   if (winner(state)) return;
   const humanToMove = state.ply % 2 === Number(second);
   const root = state.ply < 2 ? state : pack(state);
+  if (state.ply >= 2 && provenScore) {
+    yield* mateDistance(root, provenScore, humanToMove);
+    return;
+  }
   // Keep memory bounded even when the same board is left open for hours.
   // Verify all 75 bits before using a hit. Only equal horizons share scores.
   const table = new Array(1 << 17);
@@ -82,5 +86,78 @@ export function* analyze(state, second) {
       return;
     }
     yield { depth, estimate: value };
+  }
+}
+
+// When the winner is already proved, we only need to ask whether that
+// player can finish within a given depth. Check the earliest possible
+// finish first, then extend by one move for each side. Book ranks can
+// be loose upper bounds, so only a terminal win counts as a finish.
+function* mateDistance(root, provenScore, humanToMove) {
+  const size = 1 << 19;
+  const owners = new Uint32Array(size), lows = new Uint32Array(size), highs = new Uint32Array(size);
+  const bounds = new Int32Array(size);
+  const stack = [];
+
+  // Order moves by territory and charge. This never decides an outcome.
+  function strength(cells, lo, hi) {
+    return 9 * count(cells) + 3 * count(cells & hi) + 5 * count(cells & lo & hi);
+  }
+
+  function canFinish(s, depth) {
+    const { own, lo, hi } = s;
+    const slot = (Math.imul(own, 0x9e3779b1) ^ Math.imul(lo, 0x85ebca6b) ^
+      Math.imul(hi, 0xc2b2ae35)) >>> 13;
+    const attacking = depth % 2 === 1;
+    if (owners[slot] === own && lows[slot] === lo && highs[slot] === hi) {
+      // A win at d works at d+2, and a defense at d works at d-2.
+      // Opposite parity would ask about the other player on this board.
+      const bound = bounds[slot];
+      if ((bound & 1) === (depth & 1)) {
+        if (bound > 0 && depth >= bound) return true;
+        if (bound < 0 && depth <= -bound) return false;
+      }
+    }
+
+    const { children, scores } = stack[depth] ??= { children: [], scores: new Int32Array(25) };
+    let n = 0;
+    // On the last move only a burst can eliminate the opponent.
+    for (let moves = depth === 1 ? own & lo & hi : own; moves; moves &= moves - 1) {
+      const next = step(s, 31 - Math.clz32(moves & -moves));
+      if (!next.own) return attacking;
+      if (depth === 1) continue;
+      const score = strength((next.hi | next.lo) ^ next.own, next.lo, next.hi)
+        - strength(next.own, next.lo, next.hi);
+      let i = n++;
+      while (i && score > scores[i - 1]) {
+        children[i] = children[i - 1];
+        scores[i] = scores[i - 1];
+        i--;
+      }
+      children[i] = next;
+      scores[i] = score;
+    }
+    // One winning attack suffices. The defender gets every legal reply.
+    let won = !attacking;
+    for (let i = 0; i < n; i++) {
+      if (canFinish(children[i], depth - 1) === attacking) {
+        won = attacking;
+        break;
+      }
+    }
+    owners[slot] = own;
+    lows[slot] = lo;
+    highs[slot] = hi;
+    bounds[slot] = won ? depth : -depth;
+    return won;
+  }
+
+  const sign = humanToMove ? provenScore : -provenScore;
+  for (let depth = provenScore === 1 ? 1 : 2; ; depth += 2) {
+    if (canFinish(root, depth)) {
+      yield { depth, mate: sign * Math.ceil(depth / 2) };
+      return;
+    }
+    yield { depth };
   }
 }

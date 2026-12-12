@@ -10,13 +10,13 @@ Play at **[colorwars.mateowang.dev](https://colorwars.mateowang.dev)**
 
 You play second by default. You’re blue and the red AI opens in the center. You can force a win with perfect play. Use **Play first** above the board to go for a survival record against the verified second-player AI. Switch back with **Play second**. Changing sides during a round asks before starting over
 
-When the AI opens, it has **1.5 seconds of thinking time per move**. It takes a proven move when available. If the search runs out of time, it plays a legal estimate that may be suboptimal. Animations add time separately. Undo, New game and switching sides cancel pending searches. Reloading restores the moves actually played
+The AI replies as soon as your move finishes. When it opens, it uses saved moves and a short search that can miss a win. Reloading restores the moves actually played, including games started with an older version
 
 **Eval bar** is off by default and remembers your choice in this browser. Positive numbers favor you (blue), negative numbers favor the AI (red) and 0.0 is even. These scores estimate board strength from tile ownership, dots and neighboring squares. A full bar marks a proven win
 
 **M5** means you can force a win in five of your moves against the longest defense. **−M5** means the AI can. If the strategy book proves who wins but only gives an upper bound on the number of moves, the bar names the winning side while it looks for the shortest win
 
-While the bar is on and the board is waiting for you, a separate browser worker searches progressively deeper with alpha-beta pruning and a bounded cache. Depth counts individual moves by both players. Each completed depth can update the estimate. Only a forced terminal result can produce an exact move count. Analysis stops on a proof, a move, a hidden tab or when you switch the bar off. It has no fixed time limit and runs independently of the AI’s move timer
+While the bar is on and the board is waiting for you, a separate browser worker searches progressively deeper with alpha-beta pruning and a bounded cache. Depth counts individual moves by both players. Once the strategy book identifies a winner after both placements, the analyzer checks progressively longer winning lines for that side against every defense. Each completed depth can update the estimate. Only a forced terminal result can produce an exact move count. Analysis stops on a proof, a move, a hidden tab or when you switch the bar off. It has no fixed time limit and runs independently of move selection
 
 The website lives in `web/` and uses the verified strategies in `proofs/`. No AI API or backend is required. The browser handles the game and animation locally
 
@@ -57,17 +57,13 @@ This is a solved starting game and a complete winning policy for player 2. It is
 
 ## When the website plays first
 
-The red AI opens in the center. Player two still has a forced win, but a human can deviate at any turn. The website tries three ways to prove an optimal move within the time limit
+The red AI opens in the center. For each reply, `web/first.mjs` orients the board according to the human’s first placement and looks up the position in the original strategy books. The orientation stays fixed throughout the game
 
-1. Look up a verified win or loss under all eight board symmetries. When multiple winning certificates match, following the smallest remaining bound keeps the proof decreasing
-2. Eliminate moves that give the opponent a certified win. A sole remaining option is optimal regardless of its value. During the opening, two different move orders can also lead to the same position. For every human reply to a candidate move, the AI checks whether it can force a win or match every unrefuted continuation of an alternative against some human reply. That proves the candidate is at least as good as the alternative
-3. Run `web/exact.mjs` in a worker. Proof-number search uses estimates only to choose what to explore. A terminal elimination proves a loss for the next player. One losing child proves a win, and a loss requires a winning child for every move. Unfinished searches cannot certify anything. The worker passes the remaining win bound forward to prevent choosing a new, longer proof every turn
+Outside those books the AI searches one move deeper at a time, up to 12 individual moves and a shared budget of 12,000 positions. It uses alpha-beta pruning and evaluates territory, charge and neighboring tiles. If the budget runs out, it keeps the best move from the last completed depth
 
-The worker also advances a complete minimax search over paths with no repeated position. Infinite play counts as a draw. A player who can force a win can always decrease the number of plies required, so no forced win needs to revisit a position. Only repetitions on the current path count as draws. A depth cutoff causes another pass. The solver remains exact given sufficient time and memory
+The optional evaluation bar can also consult additional proofs. Those downloads and the background analysis never affect the computer’s moves. The standalone exact solver in `web/exact.mjs` remains available for proof checks
 
-The browser policy in `web/timed.mjs` enforces one deadline across the optional proof download and the worker. At the deadline or on worker failure it stops the search and uses the fallback from `web/evaluation.mjs`. That compares moves against the strongest immediate reply, favoring terminal wins and known proofs over estimated board strength. An estimated move clears the previous win bound. The second-player policy uses only its complete verified book
-
-In each additional proof, `start` is a row-major move history using `a` through `y`. `win` reports whether the side to move can force victory. `choices` contains one letter per newly visited winning position in depth-first order. The checker reconstructs every reply to each winning move, rejects cycles and verifies all terminal outcomes. The browser downloads the resulting index only for diagonal or middle-of-edge placements
+In each additional proof, `start` is a row-major move history using `a` through `y`. `win` reports whether the side to move can force victory. `choices` contains one letter per newly visited winning position in depth-first order. The checker reconstructs every reply to each winning move, rejects cycles and verifies all terminal outcomes. The browser downloads the resulting index only when the evaluation bar is enabled for diagonal or middle-of-edge placements
 
 ## Verify it yourself
 

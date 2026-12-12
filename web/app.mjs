@@ -1,6 +1,5 @@
-import { firstMove } from './first.mjs';
-import { loadLines, timedMove } from './timed.mjs';
-import { evaluatePosition } from './evaluation.mjs';
+import { firstMove, lookup } from './first.mjs';
+import { evaluatePosition, loadLines } from './evaluation.mjs';
 import { readRecords, recordRound, turnsSurvived } from './records.mjs';
 import { initial, winner, legal, play, aiMove, adjacent } from './game.mjs';
 const $ = id => document.getElementById(id);
@@ -10,40 +9,7 @@ let second = true;
 const humanTurn = () => state.ply % 2 === Number(second);
 const humanTurns = () => turnsSurvived(state.ply - Number(second));
 const display = value => second ? -value : value;
-let search;
-const winBounds = [];
-
-function stopSearch() {
-  search?.abort();
-  search = undefined;
-  winBounds.length = history.length;
-}
-
-async function computerMove() {
-  // Count the short animation pause toward the thinking budget.
-  const delay = pause(reducedMotion.matches ? 150 : 380);
-  if (!second) {
-    const answer = aiMove(state, book);
-    await delay;
-    return answer;
-  }
-  const job = new AbortController();
-  search = job;
-  const ply = state.ply;
-  const bound = (winBounds[ply - 2] ?? Infinity) - 2;
-  $('undo').disabled = false;
-  try {
-    const [result] = await Promise.all([timedMove(state, book, history[1], bound, job.signal), delay]);
-    if (!result || job.signal.aborted) return null;
-    winBounds[ply] = result.rank;
-    return result.move;
-  } finally {
-    if (search === job) {
-      search = undefined;
-      $('undo').disabled = true;
-    }
-  }
-}
+const computerMove = () => second ? firstMove(state, book, history[1]) : aiMove(state, book);
 const storage = { get(key) { try { return localStorage.getItem(key); } catch { return null; } }, set(key, value) { try { localStorage.setItem(key, value); } catch {} }, remove(key) { try { localStorage.removeItem(key); } catch {} } };
 let showEval = storage.get('colorwars-eval') === 'true';
 let sound = storage.get('colorwars-sound') !== 'false', audio;
@@ -142,7 +108,7 @@ function render() {
   $('turn-count').textContent = ended ? `${humanTurns()} turns` : `Turn ${turn}`;
   $('shell').classList.toggle('ai-turn', ended ? ended === -1 : !humanTurn());
   $('shell').classList.toggle('opening', state.ply < 2 && !busy);
-  $('undo').disabled = (busy && !search) || !humanTurns();
+  $('undo').disabled = busy || !humanTurns();
   $('hint').textContent = '';
   if (!book) {
     $('headline').textContent = 'Loading…';
@@ -160,7 +126,6 @@ function render() {
       `Your turn. Tiles held by you, ${$('blue-score').textContent}. Tiles held by the AI, ${$('red-score').textContent}.`;
   }
 }
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function animate(move, token) {
   if (token !== generation) return false;
   const result = play(state, move), sign = state.ply % 2 ? -1 : 1;
@@ -197,7 +162,6 @@ async function animate(move, token) {
     // Clear the temporary burst transforms before showing the exact engine result.
     for (const source of new Set(frame.burst)) board.children[source].firstElementChild.getAnimations().forEach(a => a.cancel());
     draw(frame.board); tone(true);
-    if (!reducedMotion.matches) await pause(35);
   }
   if (token !== generation) return false;
   state = result.state; history.push(move); render(); return true;
@@ -208,11 +172,8 @@ async function humanMove(move) {
   busy = true; const token = ++generation; render();
   try {
     if (!await animate(move, token)) return;
-    if (!winner(state)) {
-      const answer = await computerMove();
-      if (token !== generation || answer === null) return;
-      if (!await animate(answer, token)) return;
-    }
+    if (token !== generation) return;
+    if (!winner(state) && !await animate(computerMove(), token)) return;
     if (token !== generation) return;
     readyForTurn();
     saveGame();
@@ -241,7 +202,7 @@ function restart(goSecond = second, focus = true) {
   cancelMotion();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   cursor = 12;
-  state = initial(); history = []; stopSearch(); lastMove = -1; roundId = crypto.randomUUID();
+  state = initial(); history = []; lastMove = -1; roundId = crypto.randomUUID();
   if (second) {
     lastMove = firstMove(state, book);
     state = play(state, lastMove).state;
@@ -329,9 +290,8 @@ $('play-again').addEventListener('click', () => {
   else restart();
 });
 $('undo').addEventListener('click', () => {
-  if ((busy && !search) || !humanTurns()) return;
-  ++generation; cancelMotion(); history.splice(humanTurn() ? -2 : -1);
-  stopSearch();
+  if (busy || !humanTurns()) return;
+  ++generation; cancelMotion(); history.splice(-2);
   state = initial();
   for (const move of history) state = play(state, move).state;
   lastMove = history.at(-1) ?? -1;
@@ -388,7 +348,9 @@ function updateEvaluation() {
         stopAnalysis();
         displayEvaluation();
       };
-      worker.postMessage({ state, second });
+      // A verified winner lets the analyst focus solely on the shortest win.
+      const provenScore = lookup(state, book)?.score;
+      worker.postMessage({ state, second, provenScore });
     } catch { stopAnalysis(); } // The static evaluation still works without workers.
     if (second && !book.lines && history.length >= 3) {
       loadLines(book, history[1]).then(loaded => {
@@ -439,8 +401,8 @@ try {
         throw new Error('Invalid saved opening');
       }
       for (const move of saved) {
-        // Timed replies can differ across devices. Replay their legal moves
-        // verbatim. Survival scores still require the verified AI policy.
+        // Keep legal replies from earlier versions when playing second.
+        // Survival records still require the verified second-player policy.
         if (!second && !humanTurn() && aiMove(state, book) !== move) {
           throw new Error('Invalid saved AI move');
         }

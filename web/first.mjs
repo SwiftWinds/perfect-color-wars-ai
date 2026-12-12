@@ -9,6 +9,65 @@ const maps = Array.from({ length: 8 }, (_, t) => adjacent.map((_, i) => {
   return r * 5 + c;
 }));
 
+// Keep the opening orientation fixed. Supplemental evaluation proofs
+// can load at any time without affecting the move the computer plays.
+function orientation(reply) {
+  return maps.find(m => [16, 0, 1, 2, 7].some(i => m[i] === reply)) ?? maps[0];
+}
+
+export function firstMove(state, book, reply) {
+  if (!state.ply) return book.entries[key(state)][1];
+  if (winner(state) || state.ply % 2) throw new Error('Expected a first-player turn');
+  // 16 is the original winning reply to center. The other four squares
+  // represent the remaining symmetry classes of human placements.
+  const map = orientation(reply);
+  const position = { ...state, board: map.map(i => state.board[i]) };
+  const known = book.entries[key(position)];
+  // A lost position has no winning move. The book chooses the continuation
+  // with the largest remaining proof bound, giving the opponent more decisions.
+  return map[known ? known[1] : search(position, book)];
+}
+
+// A human can depart from the certified second-player strategy. Search
+// those positions with a deterministic budget so saved games replay exactly.
+function search(root, book) {
+  const moves = legal(root);
+  if (moves.length === 1) return moves[0];
+  // Commit only completed depths. A partially searched move can look
+  // strong simply because we have not reached its refutation yet.
+  let remaining = 12000, choice = moves[0], candidate;
+  function score(state, depth, alpha, beta) {
+    if (--remaining < 0) return 0;
+    if (winner(state)) return -10000 + state.ply;
+    const entry = book.entries[key(state)];
+    if (entry) return entry[0] * (10000 - state.ply - entry[2]);
+    if (!depth) {
+      const sign = state.ply % 2 ? -1 : 1;
+      return state.board.reduce((sum, v, i) =>
+        sum + sign * Math.sign(v) * (8 + v * v + adjacent[i].length), 0);
+    }
+    let best = -Infinity;
+    for (const move of legal(state)) {
+      const value = -score(play(state, move).state, depth - 1, -beta, -alpha);
+      if (remaining < 0) return 0;
+      if (value > best) {
+        best = value;
+        if (state === root) candidate = move;
+      }
+      alpha = Math.max(alpha, best);
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+  for (let depth = 1; depth <= 12; depth++) {
+    const value = score(root, depth, -Infinity, Infinity);
+    if (remaining < 0) break;
+    choice = candidate;
+    if (Math.abs(value) > 9000) break;
+  }
+  return choice;
+}
+
 // The low five bits of the signed move magnitude encode the one-based
 // square. Bit 5 marks a conclusion about the human, not an AI policy.
 export function lineEntry(lines, id, human) {
@@ -82,11 +141,11 @@ export function distinctMoves(state) {
   return legal(state).filter(move => !stabilizer.some(map => map[move] < move));
 }
 
-// A missing move means "prove it in the worker", never "use a guess".
-export function firstMove(state, book, reply) {
+// Standalone proof checker. A missing answer requires further exact search.
+export function provenMove(state, book, reply) {
   if (!state.ply) return book.entries[key(state)][1];
   if (winner(state) || state.ply % 2) throw new Error('Expected a first-player turn');
-  const preferred = maps.find(m => [16, 0, 1, 2, 7].some(i => m[i] === reply)) ?? maps[0];
+  const preferred = orientation(reply);
   const known = lookup(state, book, preferred);
   if (known) return known.move;
   const choices = distinctMoves(state);

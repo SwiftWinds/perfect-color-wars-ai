@@ -1,5 +1,5 @@
 import { adjacent, legal, play, winner } from './game.mjs';
-import { distinctMoves, lookup } from './first.mjs';
+import { lookup } from './first.mjs';
 
 export const tileValue = (index, dots) => 8 + dots * dots + adjacent[index].length;
 
@@ -58,30 +58,20 @@ export function evaluatePosition(state, book, second, analysis) {
   return numeric(analysis?.estimate ?? (state.ply < 2 ? 0 : human * balance(state)));
 }
 
-// Fast mode only. Compare each move against the human's strongest reply.
-// Terminal scores outrank proofs, which outrank every material estimate.
-export function fallbackMove(state, book) {
-  if (winner(state) || state.ply % 2) throw new Error('Expected a first-player turn');
-  const known = book && lookup(state, book);
-  if (!state.ply) return known?.move ?? 12;
-  const choices = distinctMoves(state).map(move => ({ move, child: play(state, move).state }));
-  const finish = choices.find(({ child }) => winner(child));
-  if (finish) return finish.move;
-  if (known?.score === 1) return known.move;
-
-  let best = -Infinity, choice;
-  for (const { move, child } of choices) {
-    const next = book && lookup(child, book);
-    if (next?.score === -1) return move;
-    let worst = next ? -2 : Infinity;
-    for (const reply of legal(child)) {
-      const after = play(child, reply).state;
-      if (winner(after)) { worst = -3; break; }
-      const proof = book && lookup(after, book);
-      worst = Math.min(worst, proof ? 2 * proof.score : balance(after));
-      if (worst <= best) break;
-    }
-    if (worst > best) { best = worst; choice = move; }
+// Optional analysis data never blocks the computer's move. Share a pending
+// download and allow a failed request to be retried on the next position.
+const downloads = new WeakMap();
+export async function loadLines(book, opening) {
+  if (book.lines || ![2, 6, 8, 10, 14, 16, 18, 22].includes(opening)) return false;
+  if (!downloads.has(book)) {
+    const download = fetch('./lines.bin').then(async response => {
+      if (!response.ok) return false;
+      const bytes = await response.arrayBuffer();
+      if (!bytes.byteLength || bytes.byteLength % 12) return false;
+      book.lines = new DataView(bytes);
+      return true;
+    }).catch(() => false).finally(() => downloads.delete(book));
+    downloads.set(book, download);
   }
-  return choice;
+  return downloads.get(book);
 }

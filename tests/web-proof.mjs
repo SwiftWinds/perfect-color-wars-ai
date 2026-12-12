@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initial, winner, legal, play, key, decode, aiMove } from '../web/game.mjs';
-import { firstMove, lineEntry } from '../web/first.mjs';
+import { firstMove, provenMove, lineEntry } from '../web/first.mjs';
 import { exactMove, exhaustive, pack, step } from '../web/exact.mjs';
 import { compileLines } from '../scripts/check-lines.mjs';
 const book = JSON.parse(fs.readFileSync(new URL('../proofs/book.json', import.meta.url)));
@@ -60,13 +60,14 @@ function checkWin(state, reply) {
 for (const reply of legal(opening)) {
   let state = play(opening, reply).state;
   if ([2,10,14,22].includes(reply)) {
-    // Both bursts are forced. The next position needs a live proof.
+    // The next position after the forced bursts has no saved proof.
     for (const forced of [12, reply]) {
       assert.deepEqual(legal(state), [forced]);
       if (state.ply % 2 === 0) assert.equal(firstMove(state, book, reply), forced);
       state = play(state, forced).state;
     }
-    assert.equal(firstMove(state, book, reply), null);
+    assert.equal(provenMove(state, book, reply), null);
+    assert.equal(firstMove(state, book, reply), { 2: 11, 10: 17, 14: 7, 22: 13 }[reply]);
   } else if ([6,8,16,18].includes(reply)) {
     const map = Array.from({length:25}, (_, i) =>
       (reply < 10 ? 4 - Math.floor(i/5) : Math.floor(i/5))*5 + (reply%5 === 3 ? 4 - i%5 : i%5));
@@ -114,9 +115,9 @@ for (const [path, move] of Object.entries({
   mqmqhlhl: 7, mqmqhlhp: 13, mqmqhlhr: 7, mqmqhlhv: 13,
   mqmqhrhl: 7, mqmqhrhp: 13, mqmqhrhr: 7, mqmqhrhv: 13
 })) {
-  assert.equal(firstMove(history(path), book, 16), move, path);
+  assert.equal(provenMove(history(path), book, 16), move, path);
 }
-for (const c of 'kpqv') assert.equal(firstMove(history('mqmqhlhlh' + c), book, 16), 12);
+for (const c of 'kpqv') assert.equal(provenMove(history('mqmqhlhlh' + c), book, 16), 12);
 assert.equal(key(history('mqmqhlhlhrn')), key(history('mqmqhlhlnrh')));
 assert.equal(book.entries[key(history('mqmqhlhlnrn'))][0], 1);
 for (const x of 'pv') for (const y of 'lprv') {
@@ -126,7 +127,7 @@ for (const x of 'pv') for (const y of 'lprv') {
 }
 
 // Real, reachable positions. Search with no book, and interrupt an
-// unfinished query after the old 12,000-node limit. It must not guess.
+// unfinished query beyond the 12,000-node playing budget. It must not guess.
 const interrupted = new Error('cancel');
 assert.throws(() => exactMove(history('mcmc'), Infinity, n => {
   assert(n > 12000);
@@ -138,7 +139,7 @@ const won = history('mcmclhnhri');
 const answer = exactMove(won);
 assert.equal(answer.move, 13);
 assert(answer.rank > 0);
-assert.equal(answer.move, firstMove(won, book, 2));
+assert.equal(answer.move, provenMove(won, book, 2));
 
 // Cross-check arbitrary waves including repeated arrivals and edge losses.
 let seed = 7219;
