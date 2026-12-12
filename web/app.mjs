@@ -339,21 +339,68 @@ $('undo').addEventListener('click', () => {
   readyForTurn();
   focusTile(cursor);
 });
+// Only analyze the current, settled board. Terminating a worker also
+// cancels a long iteration that has not yet had a chance to post a result.
+let analyst, analyzedState, analysis;
+function stopAnalysis() {
+  analyst?.terminate();
+  analyst = undefined;
+}
+function displayEvaluation() {
+  const { percent, label } = evaluatePosition(state, book, second, analysis);
+  const moves = Math.abs(analysis?.mate ?? 0);
+  const description = moves
+    ? (analysis.mate > 0 ? 'You' : 'AI') + ' can force a win in ' + moves + (moves === 1 ? ' move' : ' moves')
+    : label;
+  $('eval-label').textContent = label;
+  $('evaluation').title = description;
+  $('evaluation').classList.toggle('known-win', percent === 0 || percent === 100);
+  $('eval-depth').hidden = !analyst;
+  $('eval-depth').textContent = analysis ? 'Depth ' + analysis.depth : 'Analyzing';
+  $('eval-bar').style.setProperty('--share', percent + '%');
+  $('eval-bar').setAttribute('aria-valuenow', percent);
+  $('eval-bar').setAttribute('aria-valuetext', description);
+}
 function updateEvaluation() {
   $('eval-toggle').setAttribute('aria-pressed', String(showEval));
   $('evaluation').hidden = !showEval || !book;
-  if ($('evaluation').hidden) return;
-  const { percent, label } = evaluatePosition(state, book, second);
-  $('eval-label').textContent = label;
-  $('eval-bar').style.setProperty('--share', percent + '%');
-  $('eval-bar').setAttribute('aria-valuenow', percent);
-  $('eval-bar').setAttribute('aria-valuetext', label);
-  if (second && !busy && !book.lines && history.length >= 3 && !winner(state)) {
-    loadLines(book, history[1]).then(loaded => {
-      if (loaded && showEval) updateEvaluation();
-    });
+  const active = showEval && book && !busy && !winner(state) && !document.hidden;
+  if (!active || analyzedState !== state) stopAnalysis();
+  if (analyzedState !== state) {
+    analyzedState = state;
+    analysis = undefined;
   }
+  if ($('evaluation').hidden) return;
+  if (active && !analyst && !analysis?.mate) {
+    try {
+      const worker = new Worker(new URL('./analysis-worker.mjs', import.meta.url), { type: 'module' });
+      analyst = worker;
+      worker.onmessage = ({ data }) => {
+        // A resumed search starts at depth one. Keep the deepest completed
+        // estimate for this position until the new worker improves it.
+        if (analyst !== worker || data.depth <= (analysis?.depth ?? 0)) return;
+        analysis = data;
+        if (data.mate) stopAnalysis();
+        displayEvaluation();
+      };
+      worker.onerror = worker.onmessageerror = () => {
+        if (analyst !== worker) return;
+        stopAnalysis();
+        displayEvaluation();
+      };
+      worker.postMessage({ state, second });
+    } catch { stopAnalysis(); } // The static evaluation still works without workers.
+    if (second && !book.lines && history.length >= 3) {
+      loadLines(book, history[1]).then(loaded => {
+        if (loaded && showEval) displayEvaluation();
+      });
+    }
+  }
+  displayEvaluation();
 }
+document.addEventListener('visibilitychange', updateEvaluation);
+window.addEventListener('pagehide', stopAnalysis);
+window.addEventListener('pageshow', updateEvaluation);
 $('eval-toggle').addEventListener('click', () => {
   showEval = !showEval;
   storage.set('colorwars-eval', String(showEval));

@@ -60,7 +60,11 @@
   </div>
   <div class="turn-area">
     <div id="evaluation" hidden>
-      <div class="eval-labels"><span>You</span><span id="eval-label"></span><span>AI</span></div>
+      <div class="eval-labels">
+        <span>You</span>
+        <span class="eval-readout"><span id="eval-label"></span><span id="eval-depth" hidden></span></span>
+        <span>AI</span>
+      </div>
       <div id="eval-bar" role="meter" aria-label="Your advantage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
     </div>
     <div class="turn-caption" aria-live="polite" aria-atomic="true">
@@ -112,7 +116,8 @@
       </li>
     </ol>
     <p>Scores count tiles. Lose your last tile and the round ends. Each move you make counts as one turn</p>
-    <p>Turn on <b>Eval bar</b> to see who has the advantage. Blue is you and red is the AI. A full bar means that side can force a win. Estimates reflect the pieces on the board</p>
+    <p>Turn on <b>Eval bar</b> for live analysis. Positive scores favor you, negative scores favor the AI and 0.0 is even. Depth counts individual moves checked ahead.</p>
+    <p><b>M2</b> means you can win in two of your moves against any defense. <b>−M2</b> means the AI can. A full bar shows a proven win even if the shortest win is still being calculated</p>
     <form method="dialog"><button class="key primary">Back to game</button></form>
     <a href="https://github.com/SwiftWinds/perfect-color-wars-ai" target="_blank" rel="noopener">See the source code and proof ↗</a>
   </dialog>

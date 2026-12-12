@@ -172,8 +172,23 @@ h1 img { display: block; margin: auto; width: min(46vw, 54svh, 490px); height: a
   font-size: 14px;
   margin-bottom: 2px;
 }
-.eval-labels span:last-child { text-align: right }
-#eval-label { font-weight: 850 }
+.eval-labels > span:last-child { text-align: right }
+.eval-readout { display: flex; align-items: center; gap: .5em; font-variant-numeric: tabular-nums }
+#eval-depth { font-weight: 800; font-size: .9em }
+#eval-depth::before {
+  content: "";
+  display: inline-block;
+  width: .5em;
+  height: .5em;
+  background: currentColor;
+  border-radius: 50%;
+  margin: 0 .32em .1em 0;
+  animation: thinking 1.5s ease-in-out infinite alternate;
+}
+@keyframes thinking { to { opacity: .3 } }
+@media (max-height: 670px), (max-width: 335px) {
+  .known-win #eval-depth { display: none }
+}
 #eval-bar {
   height: 13px;
   border: 2px solid var(--ink);

@@ -12,7 +12,11 @@ You play second by default. You’re blue and the red AI opens in the center. Yo
 
 When the AI opens, it has **1.5 seconds of thinking time per move**. It takes a proven move when available. If the search runs out of time, it plays a legal estimate that may be suboptimal. Animations add time separately. Undo, New game and switching sides cancel pending searches. Reloading restores the moves actually played
 
-**Eval bar** is off by default and remembers your choice in this browser. Blue is your advantage and red is the AI’s. A full bar marks a proven win with correct play or an actual win. Other readings are labeled estimates based on tile ownership, dots and neighboring squares. They are not win probabilities
+**Eval bar** is off by default and remembers your choice in this browser. Positive numbers favor you (blue), negative numbers favor the AI (red) and 0.0 is even. These scores estimate board strength from tile ownership, dots and neighboring squares. A full bar marks a proven win
+
+**M5** means you can force a win in five of your moves against the longest defense. **−M5** means the AI can. If the strategy book proves who wins but only gives an upper bound on the number of moves, the bar names the winning side while it looks for the shortest win
+
+While the bar is on and the board is waiting for you, a separate browser worker searches progressively deeper with alpha-beta pruning and a bounded cache. Depth counts individual moves by both players. Each completed depth can update the estimate. Only a forced terminal result can produce an exact move count. Analysis stops on a proof, a move, a hidden tab or when you switch the bar off. It has no fixed time limit and runs independently of the AI’s move timer
 
 The website lives in `web/` and uses the verified strategies in `proofs/`. No AI API or backend is required. The browser handles the game and animation locally
 

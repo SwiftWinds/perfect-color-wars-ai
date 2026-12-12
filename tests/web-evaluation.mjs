@@ -48,11 +48,12 @@ const loses = move => {
 assert(loses(8) && !loses(9));
 assert.equal(fallbackMove(defense, book), 9);
 
-assert.deepEqual(evaluatePosition(history('mcmc'), book, true), { percent: 50, label: 'Even · estimate' });
+assert.deepEqual(evaluatePosition(history('mcmc'), book, true), { percent: 51, label: '+0.1' });
+assert.deepEqual(evaluatePosition(history('mcmc'), book, true, { estimate: 0 }), { percent: 50, label: '0.0' });
 const ahead = evaluatePosition(defense, book, true);
 const behind = evaluatePosition(defense, book, false);
-assert.equal(ahead.label, 'You lead · estimate');
-assert.equal(behind.label, 'AI leads · estimate');
+assert.match(ahead.label, /^\+\d\.\d$/);
+assert.equal(behind.label, '−' + ahead.label.slice(1));
 assert(ahead.percent > 50 && ahead.percent < 100);
 assert.equal(ahead.percent + behind.percent, 100);
 console.log('Verified fast replies and human advantage in both seats');
