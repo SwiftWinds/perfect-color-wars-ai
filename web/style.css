@@ -367,7 +367,8 @@ dialog a {
 .steps b { display: block; font: 400 21px/1.25 var(--display); margin-bottom: 3px }
 .steps .orb, .steps .burst { position: relative; width: 46px; height: 46px; flex: none; margin: 0 }
 #confirm { max-width: 376px }
-#confirm form { display: flex; gap: 10px; justify-content: center }
+#order { background: transparent; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0 6px; text-decoration: underline; text-underline-offset: 3px }
+#confirm form { display: flex; flex-direction: column; gap: 10px; justify-content: center }
 #confirm .key { flex: 1; padding-inline: 8px; font-size: 16px }
 #scores-title { display: flex; justify-content: center; align-items: center; gap: .35em; margin-bottom: 16px }
 #summary:not([hidden]) + h2 { font-size: 22px; margin: 18px 0 10px }

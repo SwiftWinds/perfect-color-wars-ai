@@ -1,7 +1,14 @@
+import { firstMove } from './first.mjs';
 import { readRecords, recordRound, turnsSurvived } from './records.mjs';
 import { initial, winner, legal, play, aiMove, adjacent } from './game.mjs';
 const $ = id => document.getElementById(id);
 let state = initial(), history = [], book, busy = true, generation = 0, lastMove = -1;
+// Engine colors encode move order. Display the human as blue in both modes.
+let second = false;
+const humanTurn = () => state.ply % 2 === Number(second);
+const humanTurns = () => turnsSurvived(state.ply - Number(second));
+const display = value => second ? -value : value;
+const computerMove = () => second ? firstMove(state, book, history[1]) : aiMove(state, book);
 const storage = { get(key) { try { return localStorage.getItem(key); } catch { return null; } }, set(key, value) { try { localStorage.setItem(key, value); } catch {} }, remove(key) { try { localStorage.removeItem(key); } catch {} } };
 let sound = storage.get('colorwars-sound') !== 'false', audio;
 let roundId = crypto.randomUUID(), records = readRecords(storage.get('colorwars-records'));
@@ -54,9 +61,9 @@ board.addEventListener('keydown', event => {
 });
 
 function draw(cells = state.board) {
-  const available = new Set(!busy && state.ply % 2 === 0 ? legal(state) : []);
+  const available = new Set(!busy && humanTurn() ? legal(state) : []);
   [...board.children].forEach((button, i) => {
-    const value = cells[i], count = Math.abs(value);
+    const value = display(cells[i]), count = Math.abs(value);
     button.classList.toggle('playable', available.has(i));
     button.classList.toggle('last', i === lastMove);
     button.tabIndex = i === cursor ? 0 : -1;
@@ -72,8 +79,8 @@ function draw(cells = state.board) {
     orb.classList.toggle('red', value < 0);
     orb.dataset.dots = Math.min(4, count || 3);
   });
-  $('blue-score').textContent = cells.filter(v => v > 0).length;
-  $('red-score').textContent = cells.filter(v => v < 0).length;
+  $('blue-score').textContent = cells.filter(v => display(v) > 0).length;
+  $('red-score').textContent = cells.filter(v => display(v) < 0).length;
 }
 
 function readyForTurn() {
@@ -90,26 +97,28 @@ function readyForTurn() {
 
 function render() {
   draw();
-  const ended = winner(state);
-  const turn = Math.floor(state.ply / 2) + 1;
-  $('turn-count').textContent = ended ? `${turnsSurvived(state.ply)} turns` : `Turn ${turn}`;
-  $('shell').classList.toggle('ai-turn', state.ply % 2 === 1 || ended === -1);
-  $('shell').classList.toggle('opening', !state.ply && !busy);
-  $('undo').disabled = busy || history.length < 2;
+  const ended = display(winner(state));
+  $('order').disabled = !book;
+  $('order').textContent = second ? 'You go second · Play first ⇄' : 'You go first · Play second ⇄';
+  const turn = humanTurns() + Number(humanTurn());
+  $('turn-count').textContent = ended ? `${humanTurns()} turns` : `Turn ${turn}`;
+  $('shell').classList.toggle('ai-turn', ended ? ended === -1 : !humanTurn());
+  $('shell').classList.toggle('opening', state.ply < 2 && !busy);
+  $('undo').disabled = busy || !humanTurns();
   $('hint').textContent = '';
   if (!book) {
     $('headline').textContent = 'Loading…';
   } else if (ended) {
     $('headline').textContent = ended === -1 ? 'AI took the board' : 'You took the board';
   } else if (busy) {
-    $('headline').textContent = state.ply % 2 ? 'AI’s turn…' : 'Your move…';
+    $('headline').textContent = !humanTurn() ? 'AI’s turn…' : 'Your move…';
   } else {
-    const opening = !state.ply;
+    const opening = state.ply < 2;
     const action = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Select';
-    const charged = state.board.every(v => v <= 0 || v === 3);
+    const charged = state.board.every(v => display(v) <= 0 || display(v) === 3);
     $('headline').textContent = opening ? 'Pick a starting tile' :
       charged ? `${action} blue to burst!` : `${action} blue to add a dot`;
-    $('hint').textContent = opening ? 'Place three blue dots on any tile' :
+    $('hint').textContent = opening ? 'Place three blue dots on an empty tile' :
       `Your turn. Tiles held by you, ${$('blue-score').textContent}. Tiles held by the AI, ${$('red-score').textContent}.`;
   }
 }
@@ -132,7 +141,7 @@ async function animate(move, token) {
       if (reducedMotion.matches) continue;
       for (const target of adjacent[source]) {
         const to = board.children[target], flight = document.createElement('span');
-        flight.className = `flight${sign < 0 ? ' red' : ''}`;
+        flight.className = `flight${display(sign) < 0 ? ' red' : ''}`;
         const size = from.clientWidth * .77;
         const left = from.offsetLeft + (from.clientWidth - size) / 2;
         const top = from.offsetTop + (from.clientHeight - size) / 2 - from.clientHeight * .025;
@@ -156,7 +165,7 @@ async function animate(move, token) {
   state = result.state; history.push(move); render(); return true;
 }
 async function humanMove(move) {
-  if (busy || state.ply % 2 || !legal(state).includes(move)) return;
+  if (busy || !humanTurn() || !legal(state).includes(move)) return;
   cursor = move;
   busy = true; const token = ++generation; render();
   try {
@@ -164,7 +173,7 @@ async function humanMove(move) {
     if (!winner(state)) {
       await pause(reducedMotion.matches ? 150 : 380);
       if (token !== generation) return;
-      if (!await animate(aiMove(state, book), token)) return;
+      if (!await animate(computerMove(), token)) return;
     }
     if (token !== generation) return;
     readyForTurn();
@@ -187,19 +196,32 @@ board.addEventListener('click', event => {
     }
   }
 });
-function saveGame() { storage.set('colorwars-game', JSON.stringify({ id: roundId, moves: history })); }
-function restart() {
+function saveGame() { storage.set('colorwars-game', JSON.stringify({ id: roundId, second, moves: history })); }
+function restart(goSecond = second) {
+  second = goSecond;
   ++generation;
   cancelMotion();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   cursor = 12;
   state = initial(); history = []; lastMove = -1; roundId = crypto.randomUUID();
-  storage.remove('colorwars-game');
+  if (second) {
+    lastMove = computerMove();
+    state = play(state, lastMove).state;
+    history.push(lastMove);
+  }
+  saveGame();
   readyForTurn();
   focusTile(cursor);
 }
 function showResults() {
-  const turns = turnsSurvived(state.ply), oldBest = Math.max(0, ...records.map(r => r.turns));
+  if (second) {
+    const turns = humanTurns();
+    $('outcome-title').textContent = winner(state) === -1 ? 'You won!' : 'AI wins';
+    $('outcome-detail').textContent = `You played second · ${turns} ${turns === 1 ? 'turn' : 'turns'}`;
+    afterDialog(() => $('outcome').showModal());
+    return;
+  }
+  const turns = humanTurns(), oldBest = Math.max(0, ...records.map(r => r.turns));
   const result = recordRound(records, { id: roundId, turns, time: Date.now() });
   records = result.records; storage.set('colorwars-records', JSON.stringify(records));
   $('survival-turns').textContent = turns;
@@ -209,14 +231,17 @@ function showResults() {
     ? (oldBest ? `You beat your best of ${oldBest} turns` : 'Your first score is on the board')
     : `Your best is ${Math.max(turns, oldBest)} turns`;
   updateBest();
+  afterDialog(() => openLeaderboard(true));
+}
+function afterDialog(show) {
   // A round can finish while the player is reading help or confirming a restart.
-  const modal = document.querySelector('#instructions[open], #confirm[open]');
+  const modal = document.querySelector('dialog[open]');
   if (modal) {
     const token = generation;
     modal.addEventListener('close', () => {
-      if (token === generation) openLeaderboard(true);
+      if (token === generation) show();
     }, { once: true });
-  } else openLeaderboard(true);
+  } else show();
 }
 function updateBest() {
   const best = records[0]?.turns;
@@ -241,18 +266,26 @@ function openLeaderboard(finished = false) {
 }
 $('restart').addEventListener('click', () => {
   if (!book) return;
-  if (!winner(state) && (state.ply || busy)) $('confirm').showModal();
-  else restart();
+  $('warning').hidden = Boolean(winner(state)) || (!busy && !humanTurns());
+  $('confirm-restart').classList.toggle('primary', !second);
+  $('second').classList.toggle('primary', second);
+  $('confirm').showModal();
 });
-$('confirm-restart').addEventListener('click', restart);
-$('best').addEventListener('click', () => openLeaderboard(Boolean(winner(state))));
+$('order').addEventListener('click', () => {
+  if (busy || (humanTurns() && !winner(state))) $('restart').click();
+  else restart(!second);
+});
+$('confirm-restart').addEventListener('click', () => restart(false));
+$('second').addEventListener('click', () => restart(true));
+$('rematch').addEventListener('click', () => restart(true));
+$('best').addEventListener('click', () => openLeaderboard(!second && Boolean(winner(state))));
 $('play-again').addEventListener('click', () => {
   if ($('summary').hidden) $('results').close();
   else restart();
 });
 $('undo').addEventListener('click', () => {
-  if (busy || history.length < 2) return;
-  ++generation; cancelMotion(); history.splice(-2); state = initial();
+  if (busy || !humanTurns()) return;
+  ++generation; cancelMotion(); history.splice(humanTurn() ? -2 : -1); state = initial();
   for (const move of history) state = play(state, move).state;
   lastMove = history.at(-1) ?? -1;
   saveGame();
@@ -274,19 +307,25 @@ updateSound();
 updateBest();
 render();
 try {
-  const response = await fetch('./book.json'); if (!response.ok) throw new Error('AI download failed');
-  book = await response.json();
+  const [response, extra] = await Promise.all([fetch('./book.json'), fetch('./first.json')]);
+  if (!response.ok) throw new Error('AI download failed');
+  if (!extra.ok) throw new Error('First-player strategy download failed');
+  const strategy = await response.json();
+  Object.assign(strategy.entries, await extra.json());
+  book = strategy;
   try {
     const data = JSON.parse(storage.get('colorwars-game') || '[]');
     const saved = Array.isArray(data) ? data : data.moves;
     if (typeof data.id === 'string') roundId = data.id;
-    if (!Array.isArray(saved) || saved.length % 2) throw new Error('Incomplete saved turn');
+    second = data.second === true;
+    if (!Array.isArray(saved)) throw new Error('Incomplete saved turn');
     for (const move of saved) {
-      if (state.ply % 2 && move !== aiMove(state, book)) throw new Error('Invalid saved AI move');
+      if (!humanTurn() && move !== computerMove()) throw new Error('Invalid saved AI move');
       state = play(state, move).state; history.push(move);
     }
+    if (!winner(state) && !humanTurn()) throw new Error('Incomplete saved turn');
     lastMove = history.at(-1) ?? -1;
-  } catch { state = initial(); history = []; storage.remove('colorwars-game'); }
+  } catch { second = false; state = initial(); history = []; storage.remove('colorwars-game'); }
   readyForTurn();
   if (winner(state)) showResults();
 } catch (error) {

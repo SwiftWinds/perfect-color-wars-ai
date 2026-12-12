@@ -4,6 +4,7 @@ await rm('dist', { recursive: true, force: true });
 await mkdir('dist', { recursive: true });
 await cp('web', 'dist', { recursive: true });
 await cp('proofs/book.json', 'dist/book.json');
+await cp('proofs/first.json', 'dist/first.json');
 
 // The markup, styles and element bindings need to roll out together.
 let html = await readFile('dist/index.html', 'utf8');
