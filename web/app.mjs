@@ -1,3 +1,4 @@
+import { candidates } from './alternatives.mjs';
 import { firstMove } from './first.mjs';
 import {
   evaluatePosition, loadBounds, loadLines, positionProof, quickMove, signedBound
@@ -422,7 +423,48 @@ function displayMove() {
   $('move-hint').textContent = next
     ? `Best move, row ${Math.floor(i / 5) + 1}, column ${i % 5 + 1}` : '';
 }
+let exploring;
+function stopAlternatives() {
+  exploring?.worker.terminate();
+  exploring = undefined;
+}
+function exploreWins() {
+  if (busy || document.hidden || !humanTurn() || winner(state) ||
+      !((analysis?.mate ?? analysis?.bound) > 0)) return;
+  // Keep each certified attack even if a faster one replaces the star.
+  const move = analysis.move;
+  const carry = continuation(state, second, analysis, move);
+  if (move != null && carry) cache.rememberWin(analysisKey(play(state, move).state, second), carry);
+  if (exploring?.state === state) return;
+  const children = candidates(state, second, cache);
+  // The exact principal move is already solved. Keep looking at every
+  // other board, including moves omitted by the main search.
+  if (analysis.mate && move != null && carry) {
+    children.delete(analysisKey(play(state, move).state, second));
+  }
+  if (!children.size) return;
+  try {
+    const worker = new Worker(new URL('./alternatives-worker.mjs', import.meta.url), { type: 'module' });
+    const job = exploring = { state, worker };
+    worker.onmessage = ({ data: { id, move, result } }) => {
+      if (job !== exploring || job.state !== state) return;
+      const turns = result.mate ?? result.bound;
+      if (turns > 0) cache.rememberWin(id, result);
+      else cache.remember(id, result);
+      if (turns > 0 && !analysis.mate && (turns + 1 < analysis.bound ||
+          (turns + 1 === analysis.bound && analysis.move == null))) {
+        analysis = cache.record(analysisKey(state, second), { bound: turns + 1, move });
+        displayEvaluation();
+      }
+    };
+    worker.onerror = worker.onmessageerror = () => {
+      if (job === exploring) stopAlternatives();
+    };
+    worker.postMessage({ children, second, book });
+  } catch { stopAlternatives(); }
+}
 function displayEvaluation() {
+  exploreWins();
   displayMove();
   if ($('evaluation').hidden) return;
   const { percent, label } = evaluatePosition(state, book, second, analysis);
@@ -448,7 +490,10 @@ function updateEvaluation() {
   const waiting = book && humanTurn() && !busy && !winner(state) && !document.hidden;
   updateReplies(waiting);
   const active = enabled && waiting;
-  if (!active || analyzedState !== state) stopAnalysis();
+  if (!active || analyzedState !== state) {
+    stopAlternatives();
+    stopAnalysis();
+  }
   const id = analysisKey(state, second);
   const changed = analyzedState !== state;
   if (changed) {
@@ -492,7 +537,7 @@ document.addEventListener('visibilitychange', () => {
   updateEvaluation();
   if (document.hidden) saveAnalysis();
 });
-window.addEventListener('pagehide', () => { updateReplies(false); stopAnalysis(); saveAnalysis(); });
+window.addEventListener('pagehide', () => { updateReplies(false); stopAlternatives(); stopAnalysis(); saveAnalysis(); });
 window.addEventListener('pageshow', updateEvaluation);
 $('eval-toggle').addEventListener('click', () => {
   showEval = !showEval;

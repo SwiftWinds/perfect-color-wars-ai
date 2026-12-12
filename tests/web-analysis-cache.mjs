@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { alternatives, candidates } from '../web/alternatives.mjs';
 import { analyze } from '../web/analysis.mjs';
 import {
   analysisCache, analysisKey, continuation, resumeAnalysis, searchProof
@@ -112,3 +113,29 @@ for (let n = 0; n < 8200; n++) reload.remember('human/' + n, { depth: 1, estimat
 assert.equal(reload.read('human/0'), undefined);
 assert.deepEqual(reload.read(id(seven)), best);
 console.log('Verified M7 continuations, both defenses, depth reuse, Undo and saved analysis');
+
+// Multiple winning choices have independent distances, including after reload.
+const end = replay([...game, 12,19,9,14,9,24,12,24,22,23]);
+const choices = analysisCache();
+const childId = (s, m) => id(play(s, m).state);
+function searchChoices(state, maxDepth) {
+  for (const { id, result } of alternatives(candidates(state, true, choices), true)) {
+    if (result.depth > maxDepth) break;
+    choices.rememberWin(id, result);
+  }
+}
+searchChoices(end, 2);
+assert.deepEqual(legal(end).filter(m => choices.read(childId(end, m))?.mate === 1),
+  [1,2,3,4,5,6,7,8,9,10,11,12,16,19,22]);
+for (const move of [13,18]) assert(!choices.read(childId(end, move))?.mate);
+for (let i = 0; i < 9000; i++) choices.remember('ai/' + i, { depth: 2, estimate: 0, move: 1 });
+const restored = analysisCache();
+restored.restore(choices.snapshot('test'), 'test');
+assert.equal(restored.read(childId(end, 22)).mate, 1);
+assert.equal(restored.read(childId(end, 13)), undefined);
+const pair = candidates(six, true, choices);
+for (const [key, { move }] of pair) if (![9,12].includes(move)) pair.delete(key);
+for (const { id, result } of alternatives(pair, true)) choices.rememberWin(id, result);
+assert.equal(choices.read(childId(six, 9)).mate, 5);
+assert.equal(choices.read(childId(six, 12)).mate, 6);
+console.log('Verified alternative wins, independent counts and reload');

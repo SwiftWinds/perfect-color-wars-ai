@@ -16,7 +16,7 @@ export function analysisKey(state, second) {
 // Keep results for boards actually played separate from speculative lines.
 // A wide search must not displace the game history needed for Undo.
 export function analysisCache() {
-  const played = new Map(), lines = new Map();
+  const played = new Map(), lines = new Map(), wins = new Map();
   const playedLimit = 512, lineLimit = 8192;
   let changed = false;
   function save(map, limit, id, result) {
@@ -25,7 +25,8 @@ export function analysisCache() {
     if (map.size > limit) map.delete(map.keys().next().value);
   }
   function read(id) {
-    return mergeAnalysis(played.get(id), lines.get(id), id.startsWith('human/'));
+    const human = id.startsWith('human/');
+    return mergeAnalysis(mergeAnalysis(played.get(id), lines.get(id), human), wins.get(id), human);
   }
   return {
     read,
@@ -34,7 +35,7 @@ export function analysisCache() {
       try {
         const saved = JSON.parse(text);
         if (saved?.version !== version) return;
-        for (const [map, entries] of [[played, saved.played], [lines, saved.lines]]) {
+        for (const [map, entries] of [[played, saved.played], [lines, saved.lines], [wins, saved.wins ?? []]]) {
           for (const [id, result] of entries.slice(-playedLimit)) {
             if (validResult(id, result)) map.set(id, result);
           }
@@ -44,7 +45,7 @@ export function analysisCache() {
     snapshot(version) {
       if (!changed) return;
       changed = false;
-      return JSON.stringify({ version, played: [...played], lines: [...lines].slice(-playedLimit) });
+      return JSON.stringify({ version, played: [...played], wins: [...wins], lines: [...lines].slice(-playedLimit) });
     },
     record(id, result) {
       const best = mergeAnalysis(read(id), result, id.startsWith('human/'));
@@ -52,6 +53,13 @@ export function analysisCache() {
       save(played, playedLimit, id, best);
       lines.delete(id);
       return best;
+    },
+    // Protect proven alternatives from eviction by speculative analysis.
+    // Keying by the resulting AI turn also handles transpositions and Undo.
+    rememberWin(id, result) {
+      if (!id.startsWith('ai/') || !((result.mate ?? result.bound) > 0)) return;
+      changed = true;
+      save(wins, playedLimit, id, mergeAnalysis(read(id), result, false));
     },
     remember(id, result) {
       changed = true;
