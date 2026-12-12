@@ -1,7 +1,8 @@
 // Iterative deepening for the optional evaluation bar runs independently
 // of move selection. A score at the horizon is always an estimate.
 import { count, pack, step } from './exact.mjs';
-import { legal, play, winner } from './game.mjs';
+import { lookup } from './first.mjs';
+import { key, legal, play, winner } from './game.mjs';
 import { tileValue } from './evaluation.mjs';
 
 function estimate({ own, lo, hi }) {
@@ -21,14 +22,16 @@ function estimate({ own, lo, hi }) {
 // The root is always searched with a full window. A nonterminal leaf can
 // never supply a mate score, even if it has a known strategy-book bound.
 const mate = 2;
-export function* analyze(state, second, provenScore = 0) {
+export function* analyze(state, second, proof, book) {
   if (winner(state)) return;
   const humanToMove = state.ply % 2 === Number(second);
-  const root = state.ply < 2 ? state : pack(state);
-  if (state.ply >= 2 && provenScore) {
-    yield* mateDistance(root, provenScore, humanToMove);
+  if (state.ply >= 2 && proof) {
+    // A caller with only the winning side can still search for exact mate.
+    const known = typeof proof === 'number' ? { score: proof } : proof;
+    yield* mateDistance(state, known, humanToMove, book);
     return;
   }
+  const root = state.ply < 2 ? state : pack(state);
   // Keep memory bounded even when the same board is left open for hours.
   // Verify all 75 bits before using a hit. Only equal horizons share scores.
   const table = new Array(1 << 17);
@@ -89,11 +92,39 @@ export function* analyze(state, second, provenScore = 0) {
   }
 }
 
-// When the winner is already proved, we only need to ask whether that
-// player can finish within a given depth. Check the earliest possible
-// finish first, then extend by one move for each side. Book ranks can
-// be loose upper bounds, so only a terminal win counts as a finish.
-function* mateDistance(root, provenScore, humanToMove) {
+// Follow the certified attack and EVERY defense, children first. A
+// compressed certificate can omit continuations. Keep its guarantee at
+// those leaves, as well as at the size limit, without guessing any moves.
+function strategy(state, proof, book) {
+  const seen = new Map(), nodes = [];
+  function visit(s, rank) {
+    const id = key(s);
+    if (seen.has(id)) return seen.get(id);
+    const node = { position: pack(s), rank, children: [] };
+    seen.set(id, node);
+    if (rank > 1 && seen.size < 4096) {
+      const attack = rank % 2 === 1;
+      const entry = attack && (s === state ? proof : lookup(s, book));
+      if (!attack || (entry?.score === 1 && entry.rank <= rank)) {
+        if (attack) node.rank = entry.rank;
+        for (const move of attack ? [entry.move] : legal(s)) {
+          const child = play(s, move).state;
+          if (!winner(child)) node.children.push(visit(child, node.rank - 1));
+        }
+      }
+    }
+    nodes.push(node);
+    return node;
+  }
+  visit(state, proof.rank);
+  return nodes;
+}
+
+// Search from both directions. Rule out shorter wins from the root,
+// and try to shorten individual branches of the known winning strategy.
+function* mateDistance(state, proof, humanToMove, book) {
+  const root = pack(state);
+  let remaining = Infinity;
   const size = 1 << 19;
   const owners = new Uint32Array(size), lows = new Uint32Array(size), highs = new Uint32Array(size);
   const bounds = new Int32Array(size);
@@ -105,6 +136,7 @@ function* mateDistance(root, provenScore, humanToMove) {
   }
 
   function canFinish(s, depth) {
+    if (--remaining < 0) return undefined;
     const { own, lo, hi } = s;
     const slot = (Math.imul(own, 0x9e3779b1) ^ Math.imul(lo, 0x85ebca6b) ^
       Math.imul(hi, 0xc2b2ae35)) >>> 13;
@@ -140,7 +172,10 @@ function* mateDistance(root, provenScore, humanToMove) {
     // One winning attack suffices. The defender gets every legal reply.
     let won = !attacking;
     for (let i = 0; i < n; i++) {
-      if (canFinish(children[i], depth - 1) === attacking) {
+      const result = canFinish(children[i], depth - 1);
+      // An interrupted probe proves nothing about this node. Never cache it.
+      if (result === undefined) return;
+      if (result === attacking) {
         won = attacking;
         break;
       }
@@ -152,12 +187,51 @@ function* mateDistance(root, provenScore, humanToMove) {
     return won;
   }
 
-  const sign = humanToMove ? provenScore : -provenScore;
-  for (let depth = provenScore === 1 ? 1 : 2; ; depth += 2) {
-    if (canFinish(root, depth)) {
+  let nodes;
+  function shorten(budget) {
+    nodes ??= strategy(state, proof, book);
+    let total = 1000000;
+    for (const node of nodes) {
+      // One child for an attack, the slowest possible reply for a defense.
+      if (node.children.length) {
+        const longest = Math.max(...node.children.map(child => child.rank));
+        node.rank = Math.min(node.rank, 1 + longest);
+      }
+      if (node.rank < 3 || node.rank % 2 === 0 || total <= 0) continue;
+      remaining = Math.min(budget, total);
+      total -= remaining;
+      for (let d = 1; d < node.rank && remaining > 0; d += 2) {
+        if (canFinish(node.position, d)) node.rank = d;
+      }
+      total += Math.max(remaining, 0);
+    }
+    remaining = Infinity;
+    return nodes.at(-1).rank;
+  }
+
+  const sign = humanToMove ? proof.score : -proof.score;
+  let rank = proof.rank;
+  for (let depth = proof.score === 1 ? 1 : 2; ; depth += 2) {
+    if (depth === rank || canFinish(root, depth)) {
       yield { depth, mate: sign * Math.ceil(depth / 2) };
       return;
     }
-    yield { depth };
+    if (!rank) {
+      yield { depth };
+      continue;
+    }
+    // Between complete depths, spend progressively more on local proofs.
+    // Even if every probe runs out of time, the exact search continues.
+    const turn = Math.ceil(depth / 2);
+    if (book && depth + 2 < rank && turn >= 3 && turn % 2 === 1) {
+      rank = shorten(Math.min(32768, 32 * 4 ** (turn - 3)));
+    }
+    const bound = sign * Math.ceil(rank / 2);
+    if (depth + 2 === rank) {
+      // The next possible finish is guaranteed and all faster ones failed.
+      yield { depth, mate: bound };
+      return;
+    }
+    yield { depth, bound };
   }
 }

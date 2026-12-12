@@ -94,10 +94,10 @@ export function lookup(state, book, preferred = maps[0]) {
   for (const map of [preferred, ...maps]) {
     const id = key({ ...state, board: map.map(i => state.board[i]) });
     const line = book.lines && lineEntry(book.lines, id, state.ply % 2);
-    for (const entry of [book.entries[id], line]) {
-      // Always reduce the proof rank when winning, even if the position
-      // occurs in several certificates in different orientations.
-      if (entry && (!best || (entry[0] === 1 && entry[2] < best.rank))) {
+    // A shorter verified strategy tightens the bound for either winner.
+    // The playing AI reads only book.entries, never the analysis indexes.
+    for (const entry of [book.entries[id], book.bounds?.[id], line]) {
+      if (entry && (!best || entry[2] < best.rank)) {
         best = { score: entry[0], move: map[entry[1]], rank: entry[2] };
       }
     }

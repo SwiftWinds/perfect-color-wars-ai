@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { aiMove, initial, key, legal, play, winner } from '../web/game.mjs';
+import { openingBounds, verifyOpening } from '../scripts/check-opening.mjs';
+import { aiMove, decode, initial, key, legal, play, winner } from '../web/game.mjs';
 import { maps } from '../web/first.mjs';
 import { evaluatePosition, openingMate } from '../web/evaluation.mjs';
 
@@ -10,32 +11,27 @@ const book = read('book.json');
 const after = (s, move) => play(s, move).state;
 const transform = (s, map) => ({ ply: s.ply, board: map.map(i => s.board[i]) });
 
-// Upper bound. Each letter selects one legal player-two move on first
-// visit. Replay every player-one defense in row-major order, independent
-// of move ordering, cache contents and heuristics in the search engine.
-function verify(root, choices) {
-  const ranks = new Map();
-  let cursor = 0;
-  function visit(s) {
-    if (winner(s)) {
-      assert.equal(winner(s), -1);
-      return 0;
+const bounds = openingBounds();
+const position = [...'mqmqhlhrhlc'].reduce((s, c) => after(s, c.charCodeAt(0) - 97), initial());
+const [score, move, rank] = bounds[key(position)];
+assert.equal(score, 1);
+assert.equal(rank, 27);
+assert(legal(position).includes(move));
+
+// Recheck the merged index. A win needs one move, a loss needs all
+// replies, and the remaining bound must strictly decrease at each step.
+for (const [id, [score, move, rank]] of Object.entries(bounds)) {
+  const s = decode(id);
+  assert(legal(s).includes(move));
+  assert.equal(score, rank % 2 ? 1 : -1);
+  for (const m of score === 1 ? [move] : legal(s)) {
+    const child = after(s, m);
+    if (winner(child)) assert.equal(rank, 1);
+    else {
+      const next = bounds[key(child)];
+      assert(next && next[0] === -score && next[2] < rank);
     }
-    const id = key(s);
-    if (ranks.has(id)) {
-      const rank = ranks.get(id);
-      assert(rank && rank % 2 === s.ply % 2, 'Cycle or inconsistent proof');
-      return rank;
-    }
-    ranks.set(id, 0);
-    const moves = s.ply % 2 ? [choices.charCodeAt(cursor++) - 97] : legal(s);
-    const rank = 1 + Math.max(...moves.map(m => visit(after(s, m))));
-    ranks.set(id, rank);
-    return rank;
   }
-  const distance = visit(root);
-  assert.equal(cursor, choices.length);
-  return { ranks, distance };
 }
 
 function check(s, turns) {
@@ -50,7 +46,7 @@ let longest = 0, positions = 0;
 for (const [pair, choices] of Object.entries(certificates)) {
   const [first, reply] = Array.from(pair, c => c.charCodeAt(0) - 97);
   let state = after(after(initial(), first), reply);
-  const { ranks, distance } = verify(state, choices);
+  const { ranks, distance } = verifyOpening(state, choices);
   positions += ranks.size;
   longest = Math.max(longest, 1 + distance / 2);
   for (const map of maps) {

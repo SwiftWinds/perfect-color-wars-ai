@@ -186,9 +186,6 @@ h1 img { display: block; margin: auto; width: min(46vw, 54svh, 490px); height: a
   animation: thinking 1.5s ease-in-out infinite alternate;
 }
 @keyframes thinking { to { opacity: .3 } }
-@media (max-height: 670px), (max-width: 335px) {
-  .known-win #eval-depth { display: none }
-}
 #eval-bar {
   height: 13px;
   border: 2px solid var(--ink);

@@ -62,6 +62,49 @@ function numeric(lead) {
   return { percent: Math.round(50 + 40 * lead), label: sign + (tenths / 10).toFixed(1) };
 }
 
+// A rank counts individual moves by both sides. One winning choice is
+// enough. A loss requires a proof for every move, including the slowest.
+export function positionProof(state, book) {
+  if (state.ply < 2 || winner(state)) return;
+  let best = book && lookup(state, book);
+  let longest = 0, allLose = true;
+  for (const move of legal(state)) {
+    const child = play(state, move).state;
+    if (winner(child)) return { score: 1, move, rank: 1 };
+    const reply = book && lookup(child, book);
+    if (reply?.score === 1) {
+      longest = Math.max(longest, reply.rank);
+    } else {
+      allLose = false;
+      if (reply && (!best || reply.rank + 1 < best.rank)) {
+        best = { score: 1, move, rank: reply.rank + 1 };
+      }
+    }
+  }
+  if (allLose && (!best || longest + 1 < best.rank)) return { score: -1, rank: longest + 1 };
+  return best;
+}
+
+export function signedBound(state, second, proof) {
+  if (!proof) return;
+  const sign = state.ply % 2 === Number(second) ? proof.score : -proof.score;
+  return sign * Math.ceil(proof.rank / 2);
+}
+
+// Worker restarts and optional downloads can report results out of order.
+// Keep the deepest estimate and the shortest guarantee independently.
+export function mergeAnalysis(previous, update) {
+  if (!previous) return update;
+  if (previous.mate) return previous;
+  if (update.mate) return update;
+  const deeper = (update.depth ?? 0) > (previous.depth ?? 0);
+  const tighter = update.bound && (!previous.bound || Math.abs(update.bound) < Math.abs(previous.bound));
+  if (!deeper && !tighter) return previous;
+  const next = deeper ? { ...update } : { ...previous };
+  next.bound = tighter ? update.bound : previous.bound;
+  return next;
+}
+
 export function evaluatePosition(state, book, second, analysis) {
   const human = second ? -1 : 1;
   const end = winner(state);
@@ -69,28 +112,11 @@ export function evaluatePosition(state, book, second, analysis) {
     ? { percent: 100, label: 'You won' }
     : { percent: 0, label: 'AI won' };
 
-  const mate = analysis?.mate ?? openingMate(state, second);
-  if (mate) {
-    const moves = Math.abs(mate);
-    return mate > 0
-      ? { percent: 100, label: 'M' + moves }
-      : { percent: 0, label: '−M' + moves };
-  }
-
-  const mover = state.ply % 2 ? -1 : 1;
-  // Book scores refer to the side to move, including on the empty board.
-  let forced = book && lookup(state, book)?.score;
-  if (!forced && state.ply >= 2) {
-    const outcomes = legal(state).map(move => {
-      const child = play(state, move).state;
-      if (winner(child)) return 1;
-      return book ? -(lookup(child, book)?.score ?? 0) : 0;
-    });
-    forced = Math.max(...outcomes);
-  }
-  if (forced) return mover * forced === human
-    ? { percent: 100, label: 'You can force a win' }
-    : { percent: 0, label: 'AI can force a win' };
+  const turns = analysis?.mate ?? openingMate(state, second) ??
+    (analysis && 'bound' in analysis ? analysis.bound : signedBound(state, second, positionProof(state, book)));
+  if (turns) return turns > 0
+    ? { percent: 100, label: 'M' + turns }
+    : { percent: 0, label: '−M' + Math.abs(turns) };
 
   return numeric(analysis?.estimate ?? (state.ply < 2 ? 0 : human * balance(state)));
 }
@@ -98,17 +124,31 @@ export function evaluatePosition(state, book, second, analysis) {
 // Optional analysis data never blocks the computer's move. Share a pending
 // download and allow a failed request to be retried on the next position.
 const downloads = new WeakMap();
-export async function loadLines(book, opening) {
-  if (book.lines || ![2, 6, 8, 10, 14, 16, 18, 22].includes(opening)) return false;
-  if (!downloads.has(book)) {
-    const download = fetch('./lines.bin').then(async response => {
+function loadIndex(book, name, path, read) {
+  if (book[name]) return Promise.resolve(false);
+  if (!downloads.has(book)) downloads.set(book, new Map());
+  const pending = downloads.get(book);
+  if (!pending.has(name)) {
+    const download = fetch(path).then(async response => {
       if (!response.ok) return false;
-      const bytes = await response.arrayBuffer();
-      if (!bytes.byteLength || bytes.byteLength % 12) return false;
-      book.lines = new DataView(bytes);
+      const index = await read(response);
+      if (!index) return false;
+      book[name] = index;
       return true;
-    }).catch(() => false).finally(() => downloads.delete(book));
-    downloads.set(book, download);
+    }).catch(() => false).finally(() => pending.delete(name));
+    pending.set(name, download);
   }
-  return downloads.get(book);
+  return pending.get(name);
+}
+
+export function loadBounds(book) {
+  return loadIndex(book, 'bounds', './bounds.json', response => response.json());
+}
+
+export function loadLines(book, opening) {
+  if (![2, 6, 8, 10, 14, 16, 18, 22].includes(opening)) return Promise.resolve(false);
+  return loadIndex(book, 'lines', './lines.bin', async response => {
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength && !(bytes.byteLength % 12)) return new DataView(bytes);
+  });
 }

@@ -1,5 +1,7 @@
-import { firstMove, lookup } from './first.mjs';
-import { evaluatePosition, loadLines, openingMate } from './evaluation.mjs';
+import { firstMove } from './first.mjs';
+import {
+  evaluatePosition, loadBounds, loadLines, mergeAnalysis, openingMate, positionProof, signedBound
+} from './evaluation.mjs';
 import { readRecords, recordRound, turnsSurvived } from './records.mjs';
 import { initial, winner, legal, play, aiMove, adjacent } from './game.mjs';
 const $ = id => document.getElementById(id);
@@ -308,13 +310,14 @@ function stopAnalysis() {
 }
 function displayEvaluation() {
   const { percent, label } = evaluatePosition(state, book, second, analysis);
-  const moves = Math.abs(analysis?.mate ?? 0);
+  const turns = analysis?.mate ?? analysis?.bound;
+  const moves = Math.abs(turns);
   const description = moves
-    ? (analysis.mate > 0 ? 'You' : 'AI') + ' can force a win in ' + moves + (moves === 1 ? ' move' : ' moves')
+    ? (turns > 0 ? 'You' : 'AI') + ' can force a win ' + (analysis.mate ? 'in ' : 'within ')
+      + moves + (moves === 1 ? ' move' : ' moves') + (analysis.mate ? '' : ' (best found so far)')
     : label;
   $('eval-label').textContent = label;
   $('evaluation').title = description;
-  $('evaluation').classList.toggle('known-win', percent === 0 || percent === 100);
   $('eval-depth').hidden = !analyst;
   $('eval-depth').textContent = analysis?.depth ? 'Depth ' + analysis.depth : 'Analyzing';
   $('eval-bar').style.setProperty('--share', percent + '%');
@@ -331,19 +334,23 @@ function updateEvaluation() {
     analysis = undefined;
   }
   if ($('evaluation').hidden) return;
-  if (!analysis) {
-    const mate = openingMate(state, second);
-    if (mate) analysis = { mate };
+  const mate = analysis?.mate ?? openingMate(state, second);
+  let proof;
+  if (mate) analysis = { mate };
+  else if (!analysis || (active && !analyst)) {
+    proof = positionProof(state, book);
+    const bound = signedBound(state, second, proof);
+    analysis = Math.abs(bound) === 1 ? { mate: bound } : mergeAnalysis(analysis, { bound });
   }
-  if (active && !analyst && !analysis?.mate) {
+  if (active && !analyst && !analysis.mate) {
     try {
       const worker = new Worker(new URL('./analysis-worker.mjs', import.meta.url), { type: 'module' });
       analyst = worker;
       worker.onmessage = ({ data }) => {
-        // A resumed search starts at depth one. Keep the deepest completed
-        // estimate for this position until the new worker improves it.
-        if (analyst !== worker || data.depth <= (analysis?.depth ?? 0)) return;
-        analysis = data;
+        if (analyst !== worker) return;
+        const next = mergeAnalysis(analysis, data);
+        if (next === analysis) return;
+        analysis = next;
         if (data.mate) stopAnalysis();
         displayEvaluation();
       };
@@ -352,15 +359,22 @@ function updateEvaluation() {
         stopAnalysis();
         displayEvaluation();
       };
-      // A verified winner lets the analyst focus solely on the shortest win.
-      const provenScore = lookup(state, book)?.score;
-      worker.postMessage({ state, second, provenScore });
+      // Short proofs finish before the first strategy refinement pass.
+      worker.postMessage({ state, second, proof, book: proof?.rank > 7 ? book : undefined });
     } catch { stopAnalysis(); } // The static evaluation still works without workers.
-    if (second && !book.lines && history.length >= 3) {
-      loadLines(book, history[1]).then(loaded => {
-        if (loaded && showEval) displayEvaluation();
-      });
+
+    // Extra certificates can arrive after several completed depths. Restart
+    // only for a shorter guarantee or a newly proved winner on this board.
+    const current = state;
+    function refresh(loaded) {
+      if (!loaded || state !== current || !showEval || analysis?.mate) return;
+      const bound = signedBound(state, second, positionProof(state, book));
+      if (!bound || Math.abs(bound) >= Math.abs(analysis?.bound ?? Infinity)) return;
+      stopAnalysis();
+      updateEvaluation();
     }
+    loadBounds(book).then(refresh);
+    if (second && history.length >= 3) loadLines(book, history[1]).then(refresh);
   }
   displayEvaluation();
 }

@@ -1,21 +1,55 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { initial, legal, play, winner } from '../web/game.mjs';
-import { firstMove } from '../web/first.mjs';
-import { evaluatePosition } from '../web/evaluation.mjs';
+import { initial, key, legal, play, winner } from '../web/game.mjs';
+import { firstMove, lookup } from '../web/first.mjs';
+import { evaluatePosition, mergeAnalysis, positionProof } from '../web/evaluation.mjs';
 
 const read = name => JSON.parse(fs.readFileSync(new URL('../proofs/' + name, import.meta.url)));
 const book = read('book.json');
 Object.assign(book.entries, read('first.json'));
 const history = text => [...text].reduce((s, c) => play(s, c.charCodeAt(0) - 97).state, initial());
 
-// Proven results without a known shortest distance still name the winner.
-for (const [text, secondWins] of [['ma', false], ['my', false], ['mqmqhlhrnr', true]]) {
+// A proof supplies a guaranteed number of the winner's remaining turns,
+// even before the shortest distance is known. Include reflected boards.
+for (const [text, secondWins, count] of [['ma', false, 12], ['my', false, 12], ['mqmqhlhrnr', true, 17]]) {
   for (const second of [true, false]) {
     assert.deepEqual(evaluatePosition(history(text), book, second), second === secondWins
-      ? { percent: 100, label: 'You can force a win' }
-      : { percent: 0, label: 'AI can force a win' });
+      ? { percent: 100, label: 'M' + count }
+      : { percent: 0, label: '−M' + count });
   }
+}
+
+// A partial set of winning replies cannot certify a loss. Once complete,
+// the opponent must be able to handle even the longest defense.
+const lost = history('mqmqhlhrnr');
+const entries = {};
+for (const move of legal(lost)) {
+  assert.equal(positionProof(lost, { entries }), undefined);
+  const id = key(play(lost, move).state);
+  entries[id] = book.entries[id];
+}
+const longest = Math.max(...Object.values(entries).map(row => row[2]));
+assert.deepEqual(positionProof(lost, { entries }), { score: -1, rank: longest + 1 });
+const win = history('mqmqhlhrhlc');
+const child = play(win, 12).state;
+const id = key(child);
+const reply = lookup(child, book);
+assert.deepEqual(positionProof(win, { entries: { [id]: [reply.score, reply.move, reply.rank] } }),
+  { score: 1, move: 12, rank: reply.rank + 1 });
+
+// A download or resumed worker can improve the distance at a lower depth.
+// Later estimates and weaker bounds never erase that improvement.
+for (const sign of [-1, 1]) {
+  let current = { depth: 13, bound: sign * 17 };
+  current = mergeAnalysis(current, { depth: 5, bound: sign * 14 });
+  assert.deepEqual(current, { depth: 13, bound: sign * 14 });
+  current = mergeAnalysis(current, { depth: 15, bound: sign * 16 });
+  assert.deepEqual(current, { depth: 15, bound: sign * 14 });
+  current = mergeAnalysis(current, { depth: 16, estimate: -0.15 });
+  assert.equal(current.bound, sign * 14);
+  const exact = { depth: 25, mate: sign * 14 };
+  assert.equal(mergeAnalysis(current, exact), exact);
+  assert.equal(mergeAnalysis(exact, { depth: 27, bound: sign * 15 }), exact);
 }
 assert.equal(firstMove(initial(), book), 12);
 assert.equal(firstMove(history('mymy'), book, 24), 17); // Reflected proof
@@ -33,7 +67,7 @@ for (const reply of legal(history('m'))) {
 // and in a different game avoid the only move that loses on the next reply.
 const attack = history('mqmqhphvhpmvnpnrgrcwilcq');
 assert.equal(firstMove(attack, book, 16), 13);
-assert.equal(evaluatePosition(attack, book, true).label, 'AI can force a win');
+assert.equal(evaluatePosition(attack, book, true).label, '−M1');
 const end = play(attack, 13).state;
 assert.deepEqual(evaluatePosition(end, book, true), { percent: 0, label: 'AI won' });
 assert.deepEqual(evaluatePosition(end, book, false), { percent: 100, label: 'You won' });

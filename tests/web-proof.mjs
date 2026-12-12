@@ -18,6 +18,7 @@ for (const [encoded, [score, move, rank]] of Object.entries(book.entries)) {
   assert(legal(state).includes(move));
   assert.equal(Math.abs(score), 1);
   assert(Number.isInteger(rank) && rank > 0);
+  assert.equal(score, rank % 2 ? 1 : -1);
   if (state.ply === 2) {
     for (const m of legal(state)) {
       const next = play(state, m).state;
