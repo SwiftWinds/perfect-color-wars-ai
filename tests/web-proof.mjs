@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { initial, winner, legal, play, key, decode, aiMove } from '../web/game.mjs';
+import { firstMove } from '../web/first.mjs';
 const book = JSON.parse(fs.readFileSync(new URL('../proofs/book.json', import.meta.url)));
+const extra = JSON.parse(fs.readFileSync(new URL('../proofs/first.json', import.meta.url)));
+for (const encoded of Object.keys(extra)) assert(!book.entries[encoded]);
+Object.assign(book.entries, extra);
 // Exhaustive verification of the policy in the independent browser engine.
 for (const [encoded, [score, move, rank]] of Object.entries(book.entries)) {
   const state = decode(encoded);
@@ -29,14 +33,10 @@ for (let first = 0; first < 25; first++) {
   }
   assert.equal(winner(state), -1); longest = Math.max(longest, state.ply);
 }
-console.log(JSON.stringify({verifiedBookPositions:Object.keys(book.entries).length,openingsWon:25,longestGame:longest}));
+console.log(JSON.stringify({verifiedBookPositions:Object.keys(book.entries).length - Object.keys(extra).length,firstPlayerPositions:Object.keys(extra).length,openingsWon:25,longestGame:longest}));
 
 // The first player can punish corner and near-corner placements with a
 // forced win. Check all human replies, including rotated/reflected games.
-const { firstMove } = await import('../web/first.mjs');
-const extra = JSON.parse(fs.readFileSync(new URL('../proofs/first.json', import.meta.url)));
-for (const encoded of Object.keys(extra)) assert(!book.entries[encoded]);
-Object.assign(book.entries, extra);
 const opening = play(initial(), firstMove(initial(), book)).state;
 assert.equal(opening.board[12], 3);
 function checkWin(state, reply) {

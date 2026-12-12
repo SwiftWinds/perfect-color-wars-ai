@@ -2,11 +2,13 @@
 
 The 5×5 game is solved from the starting position: **player 2 can force a win against every legal player-1 strategy**
 
-The included AI always plays second and follows a verified winning strategy, without heuristic evaluation or a search timeout during normal play
+When the AI plays second it follows a verified winning strategy, without heuristic evaluation or a search timeout
 
 ## Play
 
 Play at **[colorwars.mateowang.dev](https://colorwars.mateowang.dev)**
+
+Choose **New game → Play second** to take the winning side. You stay blue and the red AI opens in the center. The AI follows the longest bound in the proof when losing and takes certified wins when available. In positions outside the proofs it uses a bounded search, so first-player play is not guaranteed optimal everywhere. Only games where you go first count toward survival records
 
 The website lives in `web/` and uses the verified strategy in `proofs/book.json`. No AI API or backend is required. The browser handles the game and animation locally
 
