@@ -9,13 +9,13 @@ export const maps = Array.from({ length: 8 }, (_, t) => adjacent.map((_, i) => {
   return r * 5 + c;
 }));
 
-// Keep the opening orientation fixed. Supplemental evaluation proofs
-// can load at any time without affecting the move the computer plays.
+// Keep the opening orientation fixed for the original book and search.
+// The evaluator's recommendations already use the displayed orientation.
 function orientation(reply) {
   return maps.find(m => [16, 0, 1, 2, 7].some(i => m[i] === reply)) ?? maps[0];
 }
 
-export function firstMove(state, book, reply) {
+export function firstMove(state, book, reply, prepared) {
   if (!state.ply) return book.entries[key(state)][1];
   if (winner(state) || state.ply % 2) throw new Error('Expected a first-player turn');
   // 16 is the original winning reply to center. The other four squares
@@ -23,19 +23,35 @@ export function firstMove(state, book, reply) {
   const map = orientation(reply);
   const position = { ...state, board: map.map(i => state.board[i]) };
   const known = book.entries[key(position)];
-  // A lost position has no winning move. The book chooses the continuation
-  // with the largest remaining proof bound, giving the opponent more decisions.
-  return map[known ? known[1] : search(position, book)];
+  const ready = prepared?.move != null && legal(state).includes(prepared.move);
+  // Finish immediately if possible. Otherwise stay on a certified winning
+  // policy, which also covers future turns with no time to prepare.
+  if (ready && (prepared.mate < 0 || prepared.bound < 0)) {
+    if (prepared.mate === -1) return prepared.move;
+    if (prepared.bound) {
+      const win = legal(state).find(m => state.board[m] === 3 && winner(play(state, m).state));
+      if (win != null) return win;
+    }
+    if (known?.[0] !== 1) return prepared.move;
+  }
+  // A solved defense maximizes survival. In a one-turn loss all moves tie.
+  if (ready && prepared.mate > 1 && known?.[0] !== 1) return prepared.move;
+  if (known) return map[known[1]];
+
+  // A partial proof of a loss gives no reason to change the defense.
+  const candidate = ready && Number.isFinite(prepared.estimate) && !prepared.bound
+    ? { depth: prepared.depth, move: map.indexOf(prepared.move) } : undefined;
+  return map[search(position, book, candidate)];
 }
 
-// A human can depart from the certified second-player strategy. Search
-// those positions with a deterministic budget so saved games replay exactly.
-function search(root, book) {
+// Keep the instant budget as a fallback. A deeper completed estimate can
+// improve on it, but cannot displace a forced win discovered in the book.
+function search(root, book, candidateReply) {
   const moves = legal(root);
   if (moves.length === 1) return moves[0];
   // Commit only completed depths. A partially searched move can look
   // strong simply because we have not reached its refutation yet.
-  let remaining = 12000, choice = moves[0], candidate;
+  let remaining = 12000, choice = moves[0], candidate, completed = 0;
   function score(state, depth, alpha, beta) {
     if (--remaining < 0) return 0;
     if (winner(state)) return -10000 + state.ply;
@@ -63,7 +79,12 @@ function search(root, book) {
     const value = score(root, depth, -Infinity, Infinity);
     if (remaining < 0) break;
     choice = candidate;
-    if (Math.abs(value) > 9000) break;
+    completed = depth;
+    if (Math.abs(value) > 9000) return choice;
+  }
+  if (candidateReply?.depth > completed) {
+    const child = play(root, candidateReply.move).state;
+    if (book.entries[key(child)]?.[0] !== 1) return candidateReply.move;
   }
   return choice;
 }
@@ -95,7 +116,6 @@ export function lookup(state, book, preferred = maps[0]) {
     const id = key({ ...state, board: map.map(i => state.board[i]) });
     const line = book.lines && lineEntry(book.lines, id, state.ply % 2);
     // A shorter verified strategy tightens the bound for either winner.
-    // The playing AI reads only book.entries, never the analysis indexes.
     for (const entry of [book.entries[id], book.bounds?.[id], line]) {
       if (entry && (!best || entry[2] < best.rank)) {
         best = { score: entry[0], move: map[entry[1]], rank: entry[2] };

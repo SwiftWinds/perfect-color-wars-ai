@@ -3,7 +3,7 @@ import {
   evaluatePosition, loadBounds, loadLines, positionProof, quickMove, signedBound
 } from './evaluation.mjs';
 import {
-  analysisCache, analysisKey, continuation, resumeAnalysis, searchProof
+  analysisCache, analysisKey, continuation, replyBatches, resumeAnalysis, searchProof
 } from './analysis-cache.mjs';
 import { readRecords, recordRound, turnsSurvived } from './records.mjs';
 import { initial, winner, legal, play, aiMove, adjacent } from './game.mjs';
@@ -14,7 +14,11 @@ let second = true;
 const humanTurn = () => state.ply % 2 === Number(second);
 const humanTurns = () => turnsSurvived(state.ply - Number(second));
 const display = value => second ? -value : value;
-const computerMove = () => second ? firstMove(state, book, history[1]) : aiMove(state, book);
+// The second-player policy remains fixed for survival records. The first
+// player can use a finished reply immediately, without awaiting the worker.
+const computerMove = () => second
+  ? firstMove(state, book, history[1], cache.read(analysisKey(state, true)))
+  : aiMove(state, book);
 const storage = { get(key) { try { return localStorage.getItem(key); } catch { return null; } }, set(key, value) { try { localStorage.setItem(key, value); } catch {} }, remove(key) { try { localStorage.removeItem(key); } catch {} } };
 let showEval = storage.get('colorwars-eval') === 'true';
 let showMove = storage.get('colorwars-best-move') === 'true';
@@ -316,11 +320,28 @@ function saveAnalysis() {
   if (snapshot) storage.set('colorwars-analysis', snapshot);
 }
 let analyst, worker, running, cancelTimer, analyzedState, analysis;
+let pondering, replyTurn = false;
+function updateReplies(active) {
+  if (pondering && (!active || pondering.state !== state)) {
+    clearTimeout(pondering.timer);
+    pondering = undefined;
+    replyTurn = false;
+  }
+  if (pondering || !active || !second || state.ply < 3) return;
+  // Skip very quick taps. The budget runs only while the player thinks,
+  // even with both displays hidden. No reply is awaited after a click.
+  const job = pondering = { state };
+  job.timer = setTimeout(() => {
+    job.until = performance.now() + 1000;
+    job.batches = replyBatches(job.state, cache);
+    requestDepth();
+  }, 120);
+}
 function stopAnalysis() {
   analyst = undefined;
   // Most depths finish quickly. Reuse the worker and its tables unless
   // an expensive, obsolete iteration would hold up the next search.
-  if (running && !cancelTimer) {
+  if (running && running !== pondering && !cancelTimer) {
     cancelTimer = setTimeout(() => {
       worker.terminate();
       worker = running = cancelTimer = undefined;
@@ -329,7 +350,19 @@ function stopAnalysis() {
   }
 }
 function requestDepth() {
-  if (!analyst || running) return;
+  if (running) return;
+  let job = analyst;
+  if (pondering?.batches && (!analyst || replyTurn)) {
+    const batch = performance.now() < pondering.until && pondering.batches.next().value;
+    if (batch) {
+      job = pondering;
+      job.request = batch;
+    } else {
+      pondering.batches = undefined;
+    }
+  }
+  if (!job) return;
+  replyTurn = job === analyst;
   try {
     if (!worker) {
       worker = new Worker(workerURL, { type: 'module' });
@@ -340,6 +373,10 @@ function requestDepth() {
         const job = running;
         running = undefined;
         for (const [id, line] of lines) cache.remember(id, line);
+        if (!job.id) {
+          requestDepth();
+          return;
+        }
         const best = cache.record(job.id, result);
         if (analyst !== job) {
           // The old depth finished before cancellation. A queued search
@@ -348,6 +385,7 @@ function requestDepth() {
             analyst = undefined;
             updateEvaluation();
           }
+          requestDepth();
           return;
         }
         analysis = best;
@@ -359,9 +397,9 @@ function requestDepth() {
         if (event.target === worker) failAnalysis();
       };
     }
-    running = analyst;
-    worker.postMessage(analyst.request);
-    analyst.request = {}; // Continue the same generator on subsequent depths.
+    running = job;
+    worker.postMessage(job.request);
+    job.request = {}; // Continue the same generator on subsequent depths.
   } catch { failAnalysis(); }
 }
 function failAnalysis() {
@@ -407,7 +445,9 @@ function updateEvaluation() {
   $('move-toggle').setAttribute('aria-pressed', String(showMove));
   $('evaluation').hidden = !showEval || !book;
   const enabled = (showEval || showMove) && book;
-  const active = enabled && humanTurn() && !busy && !winner(state) && !document.hidden;
+  const waiting = book && humanTurn() && !busy && !winner(state) && !document.hidden;
+  updateReplies(waiting);
+  const active = enabled && waiting;
   if (!active || analyzedState !== state) stopAnalysis();
   const id = analysisKey(state, second);
   const changed = analyzedState !== state;
@@ -452,7 +492,7 @@ document.addEventListener('visibilitychange', () => {
   updateEvaluation();
   if (document.hidden) saveAnalysis();
 });
-window.addEventListener('pagehide', () => { stopAnalysis(); saveAnalysis(); });
+window.addEventListener('pagehide', () => { updateReplies(false); stopAnalysis(); saveAnalysis(); });
 window.addEventListener('pageshow', updateEvaluation);
 $('eval-toggle').addEventListener('click', () => {
   showEval = !showEval;

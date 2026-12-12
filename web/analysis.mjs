@@ -1,5 +1,5 @@
-// Iterative deepening for the optional evaluation bar runs independently
-// of move selection. A score at the horizon is always an estimate.
+// Iterative deepening for the evaluation bar and prepared AI replies.
+// A score at the horizon is always an estimate.
 import { count, pack, step } from './exact.mjs';
 import { lookup } from './first.mjs';
 import { key, legal, play, winner } from './game.mjs';
@@ -23,6 +23,18 @@ function estimate({ own, lo, hi }) {
 // The root is always searched with a full window. A nonterminal leaf can
 // never supply a mate score, even if it has a known strategy-book bound.
 const mate = 2;
+const interrupted = Symbol('reply budget exceeded');
+
+// Use a full window for the AI position, even when the human search
+// pruned this move. Never publish a partially searched reply.
+export function analyzeReply(state, depth, tables, limit = 65536) {
+  try {
+    return analyze(state, true, undefined, undefined, { after: depth - 1, tables, limit }).next().value;
+  } catch (error) {
+    if (error !== interrupted) throw error;
+  }
+}
+
 export function* analyze(state, second, proof, book, options = {}) {
   const { after = 0, remember, tables = {} } = options;
   if (winner(state)) return;
@@ -38,7 +50,7 @@ export function* analyze(state, second, proof, book, options = {}) {
   // Keep memory bounded even when the same board is left open for hours.
   // Verify all 75 bits before using a hit. Only equal horizons share scores.
   const table = tables.scores ??= new Array(1 << 17);
-  let horizon;
+  let horizon, remainingNodes = options.limit;
 
   // Publish the next turn's results together with the root. A cutoff can
   // certify a win only in the direction it proves. It cannot give an exact
@@ -60,6 +72,7 @@ export function* analyze(state, second, proof, book, options = {}) {
   }
 
   function search(s, depth, alpha, beta) {
+    if (remainingNodes != null && --remainingNodes < 0) throw interrupted;
     // Placement turns allow empty tiles instead of moves on owned ones.
     if (s.board) {
       if (!depth) return 0;
@@ -92,6 +105,9 @@ export function* analyze(state, second, proof, book, options = {}) {
       }
     }
 
+    // An interleaved reply search can evict the root from the table.
+    // Keep its last choice first so tied moves don't displace the hint.
+    if (s === root && rootMove != null) preferred = 1 << rootMove;
     const start = alpha;
     let score = -Infinity, move = 0, remaining = s.own;
     while (remaining) {

@@ -4,7 +4,7 @@ import {
   analysisCache, analysisKey, continuation, resumeAnalysis, searchProof
 } from '../web/analysis-cache.mjs';
 import { mergeAnalysis } from '../web/evaluation.mjs';
-import { decode, initial, key, legal, play } from '../web/game.mjs';
+import { decode, initial, key, legal, play, winner } from '../web/game.mjs';
 
 const replay = moves => moves.reduce((state, m) => play(state, m).state, initial());
 const game = [12,6,12,6,13,7,13,11,13,7,14,8,14,12,18,6,18,2,14,2,13,2,19,6,18];
@@ -16,7 +16,11 @@ assert.deepEqual(legal(reply), [19, 23]);
 const id = s => analysisKey(s, true);
 const cache = analysisCache(), tables = {};
 const search = analyze(seven, true, undefined, undefined, { remember: cache.remember, tables });
-for (const result of search) cache.record(id(seven), result);
+for (const result of search) {
+  cache.record(id(seven), result);
+  // Simulate reply searches evicting the previous iteration's preferred move.
+  if (result.depth === 12) tables.scores.fill(undefined);
+}
 const best = cache.read(id(seven));
 assert.deepEqual(best, { depth: 13, mate: 7, move: 12 });
 assert.deepEqual(cache.read(id(reply)), { depth: 12, mate: 6, move: 19 });
@@ -42,6 +46,26 @@ assert.equal(faster.mate, 4);
 assert.equal(faster.move, 13);
 assert.equal(cache.record(id(four), faster).mate, 4);
 assert.equal(cache.record(id(four), carry).mate, 4);
+
+// Turn 18. The evaluator's chosen attack is only one of 15 ways to
+// force M2. Check the animation-time result against the full game rules.
+const two = replay([...game, 12,19,9,14,9,24,12,24,22,23]);
+const attack = [...analyze(two, true)].at(-1);
+assert.deepEqual(attack, { depth: 3, mate: 2, move: 3 });
+assert.equal(continuation(two, true, attack, 22), undefined);
+for (const m of legal(two)) {
+  const red = play(two, m).state;
+  const winsNext = legal(red).every(n => {
+    const blue = play(red, n).state;
+    return legal(blue).some(i => winner(play(blue, i).state) === -1);
+  });
+  assert.equal(winsNext, m !== 13 && m !== 18);
+  const result = resumeAnalysis(red, true, null, { depth: 1, estimate: 0.76 });
+  assert.equal(result.mate === 1, winsNext);
+}
+const bottom = play(two, 22).state;
+assert.deepEqual(legal(bottom), [23, 24]);
+for (const n of legal(bottom)) assert.equal(winner(play(play(bottom, n).state, 22).state), -1);
 
 // Only proven moves can accompany an inherited guarantee. Equal bounds
 // can fill in a missing move even after a deeper search has begun.

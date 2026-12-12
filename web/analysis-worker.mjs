@@ -1,4 +1,5 @@
-import { analyze } from './analysis.mjs';
+import { analysisKey } from './analysis-cache.mjs';
+import { analyze, analyzeReply } from './analysis.mjs';
 import { mergeAnalysis } from './evaluation.mjs';
 
 // Keep both transposition tables across turns. The page requests one
@@ -11,6 +12,17 @@ function remember(id, result) {
 }
 
 self.onmessage = ({ data }) => {
+  // Small batches share the evaluator's tables without replacing the
+  // suspended search for the human's current position.
+  if (data.replies) {
+    for (const state of data.replies) {
+      const result = analyzeReply(state, data.depth, tables);
+      if (result) remember(analysisKey(state, true), result);
+    }
+    self.postMessage({ lines });
+    lines.clear();
+    return;
+  }
   if (data.state) {
     const { state, second, proof = data.provenScore, book, after } = data;
     // An already open page may still use the original streaming protocol.

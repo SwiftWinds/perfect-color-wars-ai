@@ -10,7 +10,7 @@ Play at **[colorwars.mateowang.dev](https://colorwars.mateowang.dev)**
 
 You play second by default. You’re blue and the red AI opens in the center. You can force a win with perfect play. Use **Play first** above the board to go for a survival record against the verified second-player AI. Switch back with **Play second**. Changing sides during a round asks before starting over
 
-The AI replies as soon as your move finishes. When it opens, it uses saved moves and a short search that can miss a win. Reloading restores the moves actually played, including games started with an older version
+The AI replies as soon as your move finishes. When it opens, it prepares replies while you think, even with both display switches off. It can still miss a win. Reloading restores the moves actually played, including games started with an older version
 
 **Best move** is off by default. Turn it on to mark one suggested tile with a gold star on your turn. The suggestion follows the best move found so far, including the longest defense the engine can find in a losing position. It works independently of the eval bar and remembers your choice in this browser
 
@@ -18,9 +18,9 @@ The AI replies as soon as your move finishes. When it opens, it uses saved moves
 
 **M19** means you can force a win within 19 of your turns against any defense. **−M19** means the AI can. The number is the best guarantee found so far and can only decrease on the same board. The starting count includes the winning side’s placement. Following a different strategy can change the outcome
 
-The browser looks up exact opening distances immediately. On other boards, a worker keeps searching while either analysis option is on and the game is waiting for you. A verified strategy supplies an initial count. The worker tries to shorten individual branches, keeping the slowest defense, while it also rules out faster wins from the current board. Depth counts individual moves by both players. The search stops when it proves the shortest win, you move, the tab is hidden or you turn both options off. It runs independently of move selection
+The browser looks up exact opening distances immediately. On other boards, a worker keeps searching while either analysis option is on and the game is waiting for you. A verified strategy supplies an initial count. The worker tries to shorten individual branches, keeping the slowest defense, while it also rules out faster wins from the current board. Depth counts individual moves by both players. This analysis stops when it proves the shortest win, you move, the tab is hidden or you turn both options off. The AI can use completed results for the position you actually play
 
-The evaluator remembers recent positions, including the moves and replies it solved ahead of time. After a move or Undo it reuses the strongest result for that board and continues from the last completed depth if needed. A winning move reduces the guaranteed count by one. A defense can shorten it further. The browser saves up to 512 played positions and 512 recent continuations locally when you leave the page. A new evaluator version starts a fresh cache
+The evaluator remembers recent positions, including the moves and replies it solved ahead of time. After a move or Undo it reuses the strongest result for that board and continues from the last completed depth if needed. A winning move reduces the guaranteed count by one. A defense can shorten it further. If you choose a different attack, the evaluator checks whether every defense still lets you win next turn before showing an estimate. The browser saves up to 512 played positions and 512 recent continuations locally when you leave the page. A new evaluator version starts a fresh cache
 
 The website lives in `web/` and uses the verified strategies in `proofs/`. No AI API or backend is required. The browser handles the game and animation locally
 
@@ -80,9 +80,11 @@ This is a solved starting game and a complete winning policy for player 2. It is
 
 The red AI opens in the center. For each reply, `web/first.mjs` orients the board according to the human’s first placement and looks up the position in the original strategy books. The orientation stays fixed throughout the game
 
-Outside those books the AI searches one move deeper at a time, up to 12 individual moves and a shared budget of 12,000 positions. It uses alpha-beta pruning and evaluates territory, charge and neighboring tiles. If the budget runs out, it keeps the best move from the last completed depth
+After a short pause on your turn, the worker spends up to about one second preparing replies in small batches. It shares the evaluator’s search tables and checks the resulting boards up to 12 individual moves deep. Preparation stops when you move or hide the tab. A completed win or longest defense for the matching board is available immediately. The AI sticks with a verified winning strategy when it has one in the original books, so it can still finish the game if you play quickly
 
-The optional evaluation bar can also consult additional proofs. Those downloads and the background analysis never affect the computer’s moves. The standalone exact solver in `web/exact.mjs` remains available for proof checks
+Without a solved reply or a book move, the AI runs its instant search up to 12 individual moves deep with a budget of 12,000 positions. It uses alpha-beta pruning and evaluates territory, charge and neighboring tiles. If the budget runs out, it keeps the best move from the last completed depth. A deeper completed estimate from the worker can replace that estimate. A proven win takes priority
+
+The optional evaluation bar can also consult additional proofs. The AI never waits for downloads or the worker. The standalone exact solver in `web/exact.mjs` remains available for proof checks
 
 In each additional proof, `start` is a row-major move history using `a` through `y`. `win` reports whether the side to move can force victory. `choices` contains one letter per newly visited winning position in depth-first order. The checker reconstructs every reply to each winning move, rejects cycles and verifies all terminal outcomes. The browser downloads the resulting index only when either analysis option is enabled for diagonal or middle-of-edge placements
 
