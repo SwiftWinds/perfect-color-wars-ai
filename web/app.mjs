@@ -9,6 +9,67 @@ const humanTurn = () => state.ply % 2 === Number(second);
 const humanTurns = () => turnsSurvived(state.ply - Number(second));
 const display = value => second ? -value : value;
 const computerMove = () => second ? firstMove(state, book, history[1]) : aiMove(state, book);
+let cancelSearch, linesRequest;
+const winBounds = [];
+
+function stopSearch() {
+  cancelSearch?.();
+  winBounds.length = history.length;
+}
+
+async function verifiedMove() {
+  if (second && state.ply >= 4 && !book.lines) {
+    const token = generation;
+    // Only the edge-center and diagonal openings need the extra lines.
+    if ([2, 6, 8, 10, 14, 16, 18, 22].includes(history[1])) {
+      linesRequest ??= fetch('./lines.bin').then(async response => {
+        if (!response.ok) throw new Error('Proof download failed');
+        const bytes = await response.arrayBuffer();
+        if (bytes.byteLength % 12) throw new Error('Incomplete proof download');
+        book.lines = new DataView(bytes);
+      }).catch(() => { linesRequest = undefined; }); // A failed download cannot authorize a guess
+      await linesRequest;
+      if (token !== generation) return null;
+    }
+  }
+  const known = computerMove();
+  if (!second || !state.ply) return known;
+  // Never trade a forced win for an indefinitely reset search horizon.
+  // Between our decisions exactly two plies have elapsed. A sole
+  // non-refuted option inherits any previous guarantee.
+  const ply = state.ply;
+  const bound = (winBounds[ply - 2] ?? Infinity) - 2;
+  if (known !== null) {
+    // Opening transpositions can replace a line with an equally good
+    // result of different length. They are only used through ply eight.
+    winBounds[ply] = ply <= 8 ? Infinity : bound;
+    return known;
+  }
+  const worker = new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
+  try {
+    const result = await new Promise((resolve, reject) => {
+      cancelSearch = () => resolve(null);
+      render();
+      $('headline').textContent = 'AI is solving…';
+      $('hint').textContent = 'Checking possible moves. You can undo or start a new game.';
+      worker.onmessage = ({ data }) => {
+        if (data.answer) resolve(data.answer);
+        else {
+          const count = data.visits < 1e9 ? (data.visits / 1e6).toFixed(1) + 'M' : (data.visits / 1e9).toFixed(1) + 'B';
+          $('headline').textContent = 'Solving · ' + count + ' checked';
+        }
+      };
+      worker.onerror = reject;
+      worker.postMessage({ state, bound, book });
+    });
+    if (!result) return null;
+    winBounds[ply] = result.rank || bound;
+    return result.move;
+  } finally {
+    worker.terminate();
+    cancelSearch = undefined;
+  }
+}
 const storage = { get(key) { try { return localStorage.getItem(key); } catch { return null; } }, set(key, value) { try { localStorage.setItem(key, value); } catch {} }, remove(key) { try { localStorage.removeItem(key); } catch {} } };
 let sound = storage.get('colorwars-sound') !== 'false', audio;
 let roundId = crypto.randomUUID(), records = readRecords(storage.get('colorwars-records'));
@@ -104,7 +165,7 @@ function render() {
   $('turn-count').textContent = ended ? `${humanTurns()} turns` : `Turn ${turn}`;
   $('shell').classList.toggle('ai-turn', ended ? ended === -1 : !humanTurn());
   $('shell').classList.toggle('opening', state.ply < 2 && !busy);
-  $('undo').disabled = busy || !humanTurns();
+  $('undo').disabled = (busy && !cancelSearch) || !humanTurns();
   $('hint').textContent = '';
   if (!book) {
     $('headline').textContent = 'Loading…';
@@ -173,7 +234,9 @@ async function humanMove(move) {
     if (!winner(state)) {
       await pause(reducedMotion.matches ? 150 : 380);
       if (token !== generation) return;
-      if (!await animate(computerMove(), token)) return;
+      const answer = await verifiedMove();
+      if (token !== generation || answer === null) return;
+      if (!await animate(answer, token)) return;
     }
     if (token !== generation) return;
     readyForTurn();
@@ -203,7 +266,7 @@ function restart(goSecond = second) {
   cancelMotion();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   cursor = 12;
-  state = initial(); history = []; lastMove = -1; roundId = crypto.randomUUID();
+  state = initial(); history = []; stopSearch(); lastMove = -1; roundId = crypto.randomUUID();
   if (second) {
     lastMove = computerMove();
     state = play(state, lastMove).state;
@@ -284,8 +347,10 @@ $('play-again').addEventListener('click', () => {
   else restart();
 });
 $('undo').addEventListener('click', () => {
-  if (busy || !humanTurns()) return;
-  ++generation; cancelMotion(); history.splice(humanTurn() ? -2 : -1); state = initial();
+  if ((busy && !cancelSearch) || !humanTurns()) return;
+  ++generation; cancelMotion(); history.splice(humanTurn() ? -2 : -1);
+  stopSearch();
+  state = initial();
   for (const move of history) state = play(state, move).state;
   lastMove = history.at(-1) ?? -1;
   saveGame();
@@ -313,6 +378,7 @@ try {
   const strategy = await response.json();
   Object.assign(strategy.entries, await extra.json());
   book = strategy;
+  const token = generation;
   try {
     const data = JSON.parse(storage.get('colorwars-game') || '[]');
     const saved = Array.isArray(data) ? data : data.moves;
@@ -320,14 +386,32 @@ try {
     second = data.second === true;
     if (!Array.isArray(saved)) throw new Error('Incomplete saved turn');
     for (const move of saved) {
-      if (!humanTurn() && move !== computerMove()) throw new Error('Invalid saved AI move');
+      if (!humanTurn()) {
+        const answer = await verifiedMove();
+        if (generation !== token) break;
+        if (answer !== move) {
+          // A previous version may have guessed here. Keep the valid
+          // prefix and replace that reply before accepting further input.
+          if (!second) throw new Error('Invalid saved AI move');
+          state = play(state, answer).state;
+          history.push(answer);
+          saveGame();
+          break;
+        }
+      }
       state = play(state, move).state; history.push(move);
     }
-    if (!winner(state) && !humanTurn()) throw new Error('Incomplete saved turn');
-    lastMove = history.at(-1) ?? -1;
-  } catch { second = false; state = initial(); history = []; storage.remove('colorwars-game'); }
-  readyForTurn();
-  if (winner(state)) showResults();
+    if (generation === token) {
+      if (!winner(state) && !humanTurn()) throw new Error('Incomplete saved turn');
+      lastMove = history.at(-1) ?? -1;
+    }
+  } catch {
+    if (generation === token) restart(second);
+  }
+  if (generation === token) {
+    readyForTurn();
+    if (winner(state)) showResults();
+  }
 } catch (error) {
   $('headline').textContent = 'Couldn’t load the AI';
   $('restart').querySelector('span').textContent = 'Retry';
