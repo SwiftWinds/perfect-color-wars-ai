@@ -1,5 +1,5 @@
 import { firstMove, lookup } from './first.mjs';
-import { evaluatePosition, loadLines } from './evaluation.mjs';
+import { evaluatePosition, loadLines, openingMate } from './evaluation.mjs';
 import { readRecords, recordRound, turnsSurvived } from './records.mjs';
 import { initial, winner, legal, play, aiMove, adjacent } from './game.mjs';
 const $ = id => document.getElementById(id);
@@ -316,7 +316,7 @@ function displayEvaluation() {
   $('evaluation').title = description;
   $('evaluation').classList.toggle('known-win', percent === 0 || percent === 100);
   $('eval-depth').hidden = !analyst;
-  $('eval-depth').textContent = analysis ? 'Depth ' + analysis.depth : 'Analyzing';
+  $('eval-depth').textContent = analysis?.depth ? 'Depth ' + analysis.depth : 'Analyzing';
   $('eval-bar').style.setProperty('--share', percent + '%');
   $('eval-bar').setAttribute('aria-valuenow', percent);
   $('eval-bar').setAttribute('aria-valuetext', description);
@@ -331,6 +331,10 @@ function updateEvaluation() {
     analysis = undefined;
   }
   if ($('evaluation').hidden) return;
+  if (!analysis) {
+    const mate = openingMate(state, second);
+    if (mate) analysis = { mate };
+  }
   if (active && !analyst && !analysis?.mate) {
     try {
       const worker = new Worker(new URL('./analysis-worker.mjs', import.meta.url), { type: 'module' });

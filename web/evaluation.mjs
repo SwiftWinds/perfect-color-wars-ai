@@ -1,5 +1,41 @@
-import { adjacent, legal, play, winner } from './game.mjs';
-import { lookup } from './first.mjs';
+import { adjacent, initial, key, legal, play, winner } from './game.mjs';
+import { lookup, maps } from './first.mjs';
+
+// Exact distances, independently checked by tests/web-opening.mjs and
+// scripts/verify-opening.mjs. A strategy-book rank alone is only a ceiling.
+// Count turns by player two, including that player's opening placement.
+const openingLines = [
+  // Placement pair, total winning turns, and any further proved continuation.
+  [[0, 6], 2], [[1, 7], 5], [[2, 6], 8], [[6, 12], 12], [[7, 13], 19],
+  [[12, 16], 19, [7, 11, 7, 17, 7, 11]]
+];
+// The game key normalizes the player to move. Distances here always
+// count turns by player two, so keep the turn number as well.
+const openingKey = state => state.ply + '/' + key(state);
+let openings;
+function indexOpenings() {
+  const table = new Map();
+  for (const [[first, reply], turns, rest = []] of openingLines) {
+    for (const map of maps) {
+      let state = initial();
+      // Each player’s first burst is their only legal move.
+      for (const square of [first, reply, first, reply, ...rest]) {
+        state = play(state, map[square]).state;
+        if (winner(state)) break;
+        table.set(openingKey(state), turns - Math.floor(state.ply / 2));
+      }
+    }
+  }
+  table.set(openingKey(initial()), Math.max(...openingLines.map(([, turns]) => turns)));
+  return table;
+}
+
+export function openingMate(state, second) {
+  if (state.ply > 10) return;
+  openings ??= indexOpenings();
+  const turns = openings.get(openingKey(state));
+  if (turns) return second ? turns : -turns;
+}
 
 export const tileValue = (index, dots) => 8 + dots * dots + adjacent[index].length;
 
@@ -33,9 +69,10 @@ export function evaluatePosition(state, book, second, analysis) {
     ? { percent: 100, label: 'You won' }
     : { percent: 0, label: 'AI won' };
 
-  if (analysis?.mate) {
-    const moves = Math.abs(analysis.mate);
-    return analysis.mate > 0
+  const mate = analysis?.mate ?? openingMate(state, second);
+  if (mate) {
+    const moves = Math.abs(mate);
+    return mate > 0
       ? { percent: 100, label: 'M' + moves }
       : { percent: 0, label: '−M' + moves };
   }

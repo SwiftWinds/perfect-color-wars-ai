@@ -1,6 +1,6 @@
 # Color Wars: verified second-player win
 
-The 5×5 game is solved from the starting position: **player 2 can force a win against every legal player-1 strategy**
+**Player 2 can force a win in 19 turns from the empty 5×5 board.** Opening in the center lets player 1 hold out until that last turn against the fastest attack
 
 When the AI plays second it follows a verified winning strategy, without heuristic evaluation or a search timeout
 
@@ -14,9 +14,9 @@ The AI replies as soon as your move finishes. When it opens, it uses saved moves
 
 **Eval bar** is off by default and remembers your choice in this browser. Positive numbers favor you (blue), negative numbers favor the AI (red) and 0.0 is even. These scores estimate board strength from tile ownership, dots and neighboring squares. A full bar marks a proven win
 
-**M5** means you can force a win in five of your moves against the longest defense. **−M5** means the AI can. If the strategy book proves who wins but only gives an upper bound on the number of moves, the bar names the winning side while it looks for the shortest win
+At the start the bar shows **M19** when you play second or **−M19** when you play first. The count includes the winning side’s placement and assumes the fastest attack against the longest defense. The AI still follows its own strategy, so an actual game can take more or fewer turns
 
-While the bar is on and the board is waiting for you, a separate browser worker searches progressively deeper with alpha-beta pruning and a bounded cache. Depth counts individual moves by both players. Once the strategy book identifies a winner after both placements, the analyzer checks progressively longer winning lines for that side against every defense. Each completed depth can update the estimate. Only a forced terminal result can produce an exact move count. Analysis stops on a proof, a move, a hidden tab or when you switch the bar off. It has no fixed time limit and runs independently of move selection
+The browser looks up proved opening distances immediately. For positions outside that table, a separate worker searches progressively deeper while the bar is on and the board is waiting for you. If the winner is already known, the bar names the winning side while it looks for the shortest win. Depth counts individual moves by both players. Once the strategy book identifies a winner after both placements, the analyzer checks progressively longer winning lines for that side against every defense. Each completed depth can update the estimate. Only a forced terminal result can produce an exact move count. Analysis stops on a proof, a move, a hidden tab or when you switch the bar off. It has no fixed time limit and runs independently of move selection
 
 The website lives in `web/` and uses the verified strategies in `proofs/`. No AI API or backend is required. The browser handles the game and animation locally
 
@@ -44,7 +44,24 @@ Cloudflare's GitHub app posts its build status and a direct preview link on each
 
 `npm test` independently verifies the 8,745 original strategy positions, the 210 additional positions in `proofs/first.json` and the first-player lines in `proofs/first-lines.json`. It plays all 25 openings against the second-player AI. The build also checks the additional lines before creating a sorted binary index for the browser. Personal survival records are stored only in the player's browser; a turn is one human move, including the opening placement
 
-## What was proved
+## Shortest forced win
+
+The opening eval counts turns by player 2. These are the shortest guaranteed wins against best defense after each first placement, including rotations and reflections
+
+| First placement (row, column, starting at 1) | Player 2 turns |
+| --- | ---: |
+| (1, 1) | 2 |
+| (1, 2) | 5 |
+| (1, 3) | 8 |
+| (2, 2) | 12 |
+| (2, 3) | 19 |
+| (3, 3) | 19 |
+
+`npm test` replays the winning strategies in `proofs/opening-mate.json` against every defense. Each two-letter key records the initial placements, with squares labeled a through y in row-major order. The value supplies one choice per new player-2 position in depth-first order. The verifier visits all player-1 replies in row-major order and rejects cycles
+
+`npm run verify:opening` also runs the slower offline check that no faster win exists. It checks each distinct second placement up to symmetry, reusing the verified first-player wins for losing replies to center. The two placements consume one turn each. For the center opening, stopping player 2 from winning in the next 34 individual moves rules out a win in 18 turns. The search uses a 512 MiB cache and can take several minutes. The browser needs only the resulting distances
+
+## Playing strategy and guarantees
 
 - All 25 first moves are covered
 - The full strategy certificate has 10,624 nodes

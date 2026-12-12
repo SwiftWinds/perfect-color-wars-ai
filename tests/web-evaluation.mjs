@@ -9,8 +9,8 @@ const book = read('book.json');
 Object.assign(book.entries, read('first.json'));
 const history = text => [...text].reduce((s, c) => play(s, c.charCodeAt(0) - 97).state, initial());
 
-// Book results flip with the seat, including before either player has moved.
-for (const [text, secondWins] of [['', true], ['m', true], ['mq', true], ['ma', false], ['my', false]]) {
+// Proven results without a known shortest distance still name the winner.
+for (const [text, secondWins] of [['ma', false], ['my', false], ['mqmqhlhrnr', true]]) {
   for (const second of [true, false]) {
     assert.deepEqual(evaluatePosition(history(text), book, second), second === secondWins
       ? { percent: 100, label: 'You can force a win' }

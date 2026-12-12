@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/web-proof.mjs && node tests/web-records.mjs && node tests/web-evaluation.mjs && node tests/web-analysis.mjs && node tests/web-first.mjs",
+    "test": "node tests/web-proof.mjs && node tests/web-opening.mjs && node tests/web-records.mjs && node tests/web-evaluation.mjs && node tests/web-analysis.mjs && node tests/web-first.mjs",
+    "verify:opening": "npm test && node scripts/verify-opening.mjs",
     "build": "node scripts/build-web.mjs",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm test && npm run build && wrangler deploy"

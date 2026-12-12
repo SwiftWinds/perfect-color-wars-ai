@@ -2,7 +2,7 @@ import { key, legal, play, winner, adjacent } from './game.mjs';
 
 // A transform takes a proof square to its displayed square. Search the
 // original orientation first to preserve previously saved games.
-const maps = Array.from({ length: 8 }, (_, t) => adjacent.map((_, i) => {
+export const maps = Array.from({ length: 8 }, (_, t) => adjacent.map((_, i) => {
   let r = Math.floor(i / 5), c = i % 5;
   if (t >= 4) c = 4 - c;
   for (let n = 0; n < t % 4; n++) [r, c] = [c, 4 - r];
