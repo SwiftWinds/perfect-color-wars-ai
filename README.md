@@ -20,6 +20,8 @@ The AI replies as soon as your move finishes. When it opens, it uses saved moves
 
 The browser looks up exact opening distances immediately. On other boards, a worker keeps searching while either analysis option is on and the game is waiting for you. A verified strategy supplies an initial count. The worker tries to shorten individual branches, keeping the slowest defense, while it also rules out faster wins from the current board. Depth counts individual moves by both players. The search stops when it proves the shortest win, you move, the tab is hidden or you turn both options off. It runs independently of move selection
 
+The evaluator remembers recent positions, including the moves and replies it solved ahead of time. After a move or Undo it reuses the strongest result for that board and continues from the last completed depth if needed. A winning move reduces the guaranteed count by one. A defense can shorten it further. The browser saves up to 512 played positions and 512 recent continuations locally when you leave the page. A new evaluator version starts a fresh cache
+
 The website lives in `web/` and uses the verified strategies in `proofs/`. No AI API or backend is required. The browser handles the game and animation locally
 
 For the terminal game, use Python 3.10 or newer:

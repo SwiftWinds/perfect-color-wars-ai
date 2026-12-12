@@ -125,20 +125,27 @@ export function signedBound(state, second, proof) {
 
 // Worker restarts and optional downloads can report results out of order.
 // Keep the deepest estimate and the shortest guarantee independently.
-export function mergeAnalysis(previous, update) {
+export function mergeAnalysis(previous, update, humanTurn = true) {
   if (!previous) return update;
-  if (previous.mate) return previous;
+  if (!update || previous.mate) return previous;
   if (update.mate) return update;
   const deeper = (update.depth ?? 0) > (previous.depth ?? 0);
   const tighter = update.bound && (!previous.bound || Math.abs(update.bound) < Math.abs(previous.bound));
-  if (!deeper && !tighter) return previous;
-  const next = deeper ? { ...update } : { ...previous };
+  const fillsMove = update.bound && update.bound === previous.bound && previous.move == null && update.move != null;
+  if (!deeper && !tighter && !fillsMove) return previous;
+  const next = { ...(deeper ? update : previous) };
   next.bound = tighter ? update.bound : previous.bound;
-  // A faster guaranteed win must keep its own first move even if an
-  // older search later reports a deeper but weaker result.
-  if (tighter && update.move != null) next.move = update.move;
-  else if (previous.bound && update.bound !== previous.bound && previous.move != null) {
-    next.move = previous.move;
+  // When defending, the deepest completed search supplies a move that
+  // survives that horizon. A new ceiling cannot replace that defense.
+  if (next.bound && (next.bound > 0) !== humanTurn && next.depth && next.move != null) return next;
+  // Only the move that proved a win can accompany its guarantee. A
+  // continuation can have a known ceiling before we have its next move.
+  if (tighter || fillsMove) {
+    if (update.move != null) next.move = update.move;
+    else delete next.move;
+  } else if (previous.bound && (update.bound !== previous.bound || update.move == null)) {
+    if (previous.move != null) next.move = previous.move;
+    else delete next.move;
   }
   return next;
 }

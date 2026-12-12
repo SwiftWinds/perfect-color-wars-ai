@@ -3,6 +3,7 @@
 import { count, pack, step } from './exact.mjs';
 import { lookup } from './first.mjs';
 import { key, legal, play, winner } from './game.mjs';
+import { packedKey } from './analysis-cache.mjs';
 import { tileValue } from './evaluation.mjs';
 
 function estimate({ own, lo, hi }) {
@@ -22,20 +23,41 @@ function estimate({ own, lo, hi }) {
 // The root is always searched with a full window. A nonterminal leaf can
 // never supply a mate score, even if it has a known strategy-book bound.
 const mate = 2;
-export function* analyze(state, second, proof, book) {
+export function* analyze(state, second, proof, book, options = {}) {
+  const { after = 0, remember, tables = {} } = options;
   if (winner(state)) return;
   const humanToMove = state.ply % 2 === Number(second);
   if (state.ply >= 2 && proof) {
     // A caller with only the winning side can still search for exact mate.
     const known = typeof proof === 'number' ? { score: proof } : proof;
-    yield* mateDistance(state, known, humanToMove, book);
+    yield* mateDistance(state, known, humanToMove, book, after, remember, tables);
     return;
   }
   const root = state.ply < 2 ? state : pack(state);
   let rootMove;
   // Keep memory bounded even when the same board is left open for hours.
   // Verify all 75 bits before using a hit. Only equal horizons share scores.
-  const table = new Array(1 << 17);
+  const table = tables.scores ??= new Array(1 << 17);
+  let horizon;
+
+  // Publish the next turn's results together with the root. A cutoff can
+  // certify a win only in the direction it proves. It cannot give an exact
+  // distance or establish how far the entire position has been searched.
+  function saveLine(s, { depth, score, bound, move: bit }) {
+    // Include solved positions further down the line, even if a later
+    // hash collision evicts them from the working table.
+    if (horizon - depth > 2 && (bound || depth < 3 || Math.abs(score) < mate)) return;
+    const move = 31 - Math.clz32(bit);
+    const human = (horizon - depth) % 2 ? !humanToMove : humanToMove;
+    const value = human ? score : -score;
+    if (Math.abs(score) >= mate) {
+      if (bound && bound !== Math.sign(score)) return;
+      const turns = Math.sign(value) * Math.ceil((depth - (Math.abs(score) - mate)) / 2);
+      remember(packedKey(s, human), bound ? { bound: turns, move } : { depth, mate: turns, move });
+    } else if (!bound) {
+      remember(packedKey(s, human), { depth, estimate: value, move });
+    }
+  }
 
   function search(s, depth, alpha, beta) {
     // Placement turns allow empty tiles instead of moves on owned ones.
@@ -64,7 +86,10 @@ export function* analyze(state, second, proof, book) {
       preferred = entry.move;
       if (s !== root && entry.depth === depth && (!entry.bound ||
           (entry.bound === 1 && entry.score >= beta) ||
-          (entry.bound === -1 && entry.score <= alpha))) return entry.score;
+          (entry.bound === -1 && entry.score <= alpha))) {
+        if (remember) saveLine(s, entry);
+        return entry.score;
+      }
     }
 
     const start = alpha;
@@ -84,10 +109,12 @@ export function* analyze(state, second, proof, book) {
     const bound = score <= start ? -1 : score >= beta ? 1 : 0;
     table[slot] = { own: s.own, lo: s.lo, hi: s.hi, depth, score, bound, move };
     if (s === root) rootMove = 31 - Math.clz32(move);
+    else if (remember) saveLine(s, table[slot]);
     return score;
   }
 
-  for (let depth = 1; ; depth++) {
+  for (let depth = after + 1; ; depth++) {
+    horizon = depth;
     const value = search(root, depth, -Infinity, Infinity) * (humanToMove ? 1 : -1);
     if (Math.abs(value) >= mate) {
       const plies = depth - (Math.abs(value) - mate);
@@ -128,15 +155,18 @@ function strategy(state, proof, book, root) {
 
 // Search from both directions. Rule out shorter wins from the root,
 // and try to shorten individual branches of the known winning strategy.
-function* mateDistance(state, proof, humanToMove, book) {
+function* mateDistance(state, proof, humanToMove, book, after, remember, tables) {
   const root = pack(state);
   // A winning choice proves the current ceiling. A losing player keeps
   // the last defense that ruled out a shorter win, even once all moves lose.
   let move = proof.move ?? (proof.score === -1 ? legal(state)[0] : undefined);
   let remaining = Infinity;
   const size = 1 << 19;
-  const owners = new Uint32Array(size), lows = new Uint32Array(size), highs = new Uint32Array(size);
-  const bounds = new Int32Array(size);
+  const owners = tables.owners ??= new Uint32Array(size);
+  const lows = tables.lows ??= new Uint32Array(size);
+  const highs = tables.highs ??= new Uint32Array(size);
+  const bounds = tables.bounds ??= new Int32Array(size);
+  const choicesByBoard = tables.moves ??= new Uint8Array(size);
   const stack = [];
 
   // Order moves by territory and charge. This never decides an outcome.
@@ -144,7 +174,12 @@ function* mateDistance(state, proof, humanToMove, book) {
     return 9 * count(cells) + 3 * count(cells & hi) + 5 * count(cells & lo & hi);
   }
 
-  function canFinish(s, depth) {
+  const sign = humanToMove ? proof.score : -proof.score;
+  function saveAttack(s, depth, square) {
+    remember(packedKey(s, sign > 0), { bound: sign * Math.ceil(depth / 2), move: square });
+  }
+
+  function canFinish(s, depth, distance = 0) {
     if (--remaining < 0) return undefined;
     const { own, lo, hi } = s;
     const slot = (Math.imul(own, 0x9e3779b1) ^ Math.imul(lo, 0x85ebca6b) ^
@@ -156,7 +191,10 @@ function* mateDistance(state, proof, humanToMove, book) {
       // Opposite parity would ask about the other player on this board.
       const bound = bounds[slot];
       if ((bound & 1) === (depth & 1)) {
-        if (bound > 0 && depth >= bound) return true;
+        if (bound > 0 && depth >= bound) {
+          if (remember && attacking && distance <= 2) saveAttack(s, bound, choicesByBoard[slot]);
+          return true;
+        }
         if (bound < 0 && depth <= -bound) return false;
       }
     }
@@ -171,6 +209,7 @@ function* mateDistance(state, proof, humanToMove, book) {
       const next = step(s, square);
       if (!next.own) {
         if (s === root) move = square;
+        else if (remember && attacking && distance <= 2) saveAttack(s, 1, square);
         return attacking;
       }
       if (depth === 1) continue;
@@ -190,11 +229,15 @@ function* mateDistance(state, proof, humanToMove, book) {
     // One winning attack suffices. The defender gets every legal reply.
     let won = !attacking;
     for (let i = 0; i < n; i++) {
-      const result = canFinish(children[i], depth - 1);
+      const result = canFinish(children[i], depth - 1, distance + 1);
       // An interrupted probe proves nothing about this node. Never cache it.
       if (result === undefined) return;
       if (result === attacking) {
         if (s === root) move = choices[i];
+        if (attacking) {
+          choicesByBoard[slot] = choices[i];
+          if (remember && s !== root && distance <= 2) saveAttack(s, depth, choices[i]);
+        }
         won = attacking;
         break;
       }
@@ -231,9 +274,13 @@ function* mateDistance(state, proof, humanToMove, book) {
     return nodes.at(-1).rank;
   }
 
-  const sign = humanToMove ? proof.score : -proof.score;
   let rank = proof.rank;
-  for (let depth = proof.score === 1 ? 1 : 2; ; depth += 2) {
+  // Each completed depth excludes faster wins of the matching parity.
+  // A guaranteed distance by itself never counts as a completed depth.
+  const first = proof.score === 1 ? 1 : 2;
+  let start = after + 1;
+  if (start % 2 !== first % 2) start++;
+  for (let depth = start; ; depth += 2) {
     if ((depth === rank && move != null) || canFinish(root, depth)) {
       yield { depth, mate: sign * Math.ceil(depth / 2), move };
       return;

@@ -17,7 +17,7 @@ await writeFile('dist/lines.bin', lines);
 const versions = new Map([['lines.bin', createHash('sha256').update(lines).digest('hex').slice(0, 16)]]);
 for (const asset of ['style.css', 'book.json', 'first.json', 'bounds.json', 'game.mjs', 'records.mjs',
   'first.mjs', 'exact.mjs', 'evaluation.mjs',
-  'analysis.mjs', 'analysis-worker.mjs', 'app.mjs', 'index.html']) {
+  'analysis-cache.mjs', 'analysis.mjs', 'analysis-worker.mjs', 'app.mjs', 'index.html']) {
   const path = 'dist/' + asset;
   let contents = await readFile(path, 'utf8');
   if (/\.(mjs|html)$/.test(asset)) {

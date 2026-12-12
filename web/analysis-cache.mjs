@@ -1,0 +1,104 @@
+import { pack } from './exact.mjs';
+import { mergeAnalysis, openingMate, openingMove, positionProof, signedBound } from './evaluation.mjs';
+import { key, winner } from './game.mjs';
+
+// The packed board is relative to the side to move. Scores are relative to
+// the human, so also distinguish whose turn it is. Placements have other rules.
+export function packedKey({ own, lo, hi }, humanTurn) {
+  return [humanTurn ? 'human' : 'ai', own, lo, hi].join('/');
+}
+
+export function analysisKey(state, second) {
+  const humanTurn = state.ply % 2 === Number(second);
+  return state.ply < 2 ? (humanTurn ? 'human/' : 'ai/') + key(state) : packedKey(pack(state), humanTurn);
+}
+
+// Keep results for boards actually played separate from speculative lines.
+// A wide search must not displace the game history needed for Undo.
+export function analysisCache() {
+  const played = new Map(), lines = new Map();
+  const playedLimit = 512, lineLimit = 8192;
+  let changed = false;
+  function save(map, limit, id, result) {
+    map.delete(id);
+    map.set(id, result);
+    if (map.size > limit) map.delete(map.keys().next().value);
+  }
+  function read(id) {
+    return mergeAnalysis(played.get(id), lines.get(id), id.startsWith('human/'));
+  }
+  return {
+    read,
+    // Persist only recent results. The large scratch tables stay in the worker.
+    restore(text, version) {
+      try {
+        const saved = JSON.parse(text);
+        if (saved?.version !== version) return;
+        for (const [map, entries] of [[played, saved.played], [lines, saved.lines]]) {
+          for (const [id, result] of entries.slice(-playedLimit)) {
+            if (validResult(id, result)) map.set(id, result);
+          }
+        }
+      } catch { /* Ignore corrupt or unavailable browser storage. */ }
+    },
+    snapshot(version) {
+      if (!changed) return;
+      changed = false;
+      return JSON.stringify({ version, played: [...played], lines: [...lines].slice(-playedLimit) });
+    },
+    record(id, result) {
+      const best = mergeAnalysis(read(id), result, id.startsWith('human/'));
+      changed = true;
+      save(played, playedLimit, id, best);
+      lines.delete(id);
+      return best;
+    },
+    remember(id, result) {
+      changed = true;
+      save(lines, lineLimit, id, mergeAnalysis(lines.get(id), result, id.startsWith('human/')));
+    }
+  };
+}
+
+function validResult(id, result) {
+  if (typeof id !== 'string' || !result) return false;
+  const { depth, estimate, mate, bound, move } = result;
+  if (depth != null && (!Number.isInteger(depth) || depth < 1 || depth > 512)) return false;
+  if (estimate != null && (!Number.isFinite(estimate) || Math.abs(estimate) > 1)) return false;
+  if (move != null && (!Number.isInteger(move) || move < 0 || move >= 25)) return false;
+  if (mate != null && (move == null || bound != null)) return false;
+  const turns = mate ?? bound;
+  if (turns == null) return estimate != null && depth != null && move != null;
+  return Number.isInteger(turns) && turns !== 0 && Math.abs(turns) <= 256;
+}
+
+// A winning strategy covers every defense, but only its certified attack.
+// Count the winner's moves, and never assume a reply delayed optimally.
+export function continuation(state, second, analysis, move) {
+  const turns = analysis?.mate ?? analysis?.bound;
+  if (!turns) return;
+  const attacking = (state.ply % 2 === Number(second)) === (turns > 0);
+  if (!attacking) return { bound: turns };
+  if (analysis.move === move && Math.abs(turns) > 1) {
+    return { bound: turns - Math.sign(turns) };
+  }
+}
+
+export function resumeAnalysis(state, second, book, saved) {
+  if (winner(state)) return {};
+  const mate = openingMate(state, second);
+  if (mate) return { mate, move: openingMove(state) };
+  if (saved?.mate) return saved;
+  const proof = positionProof(state, book);
+  const bound = signedBound(state, second, proof);
+  const best = mergeAnalysis(saved, { bound, move: proof?.move }, state.ply % 2 === Number(second));
+  if (Math.abs(best.bound) === 1 && best.move != null) return { mate: best.bound, move: best.move };
+  return best;
+}
+
+// Rebuild the searcher's ply count from the tightest known guarantee.
+export function searchProof(state, second, { bound, move }) {
+  if (!bound || state.ply < 2) return;
+  const score = state.ply % 2 === Number(second) ? Math.sign(bound) : -Math.sign(bound);
+  return { score, move, rank: 2 * Math.abs(bound) - Number(score === 1) };
+}

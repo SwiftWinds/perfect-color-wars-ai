@@ -1,8 +1,10 @@
 import { firstMove } from './first.mjs';
 import {
-  evaluatePosition, loadBounds, loadLines, mergeAnalysis, openingMate, openingMove,
-  positionProof, quickMove, signedBound
+  evaluatePosition, loadBounds, loadLines, positionProof, quickMove, signedBound
 } from './evaluation.mjs';
+import {
+  analysisCache, analysisKey, continuation, resumeAnalysis, searchProof
+} from './analysis-cache.mjs';
 import { readRecords, recordRound, turnsSurvived } from './records.mjs';
 import { initial, winner, legal, play, aiMove, adjacent } from './game.mjs';
 const $ = id => document.getElementById(id);
@@ -168,6 +170,8 @@ async function animate(move, token) {
     draw(frame.board); tone(true);
   }
   if (token !== generation) return false;
+  const carry = continuation(state, second, analysis, move);
+  if (carry && !winner(result.state)) cache.remember(analysisKey(result.state, second), carry);
   state = result.state; history.push(move); render(); return true;
 }
 async function humanMove(move) {
@@ -303,12 +307,68 @@ $('undo').addEventListener('click', () => {
   readyForTurn();
   focusTile(cursor);
 });
-// Only analyze the current, settled board. Terminating a worker also
-// cancels a long iteration that has not yet had a chance to post a result.
-let analyst, analyzedState, analysis;
+const cache = analysisCache();
+// The build hashes the worker and all of its dependencies into this URL.
+const workerURL = new URL('./analysis-worker.mjs', import.meta.url);
+cache.restore(storage.get('colorwars-analysis'), workerURL.href);
+function saveAnalysis() {
+  const snapshot = cache.snapshot(workerURL.href);
+  if (snapshot) storage.set('colorwars-analysis', snapshot);
+}
+let analyst, worker, running, cancelTimer, analyzedState, analysis;
 function stopAnalysis() {
-  analyst?.terminate();
   analyst = undefined;
+  // Most depths finish quickly. Reuse the worker and its tables unless
+  // an expensive, obsolete iteration would hold up the next search.
+  if (running && !cancelTimer) {
+    cancelTimer = setTimeout(() => {
+      worker.terminate();
+      worker = running = cancelTimer = undefined;
+      requestDepth();
+    }, 80);
+  }
+}
+function requestDepth() {
+  if (!analyst || running) return;
+  try {
+    if (!worker) {
+      worker = new Worker(workerURL, { type: 'module' });
+      worker.onmessage = ({ target, data: { result, lines } }) => {
+        if (target !== worker) return;
+        clearTimeout(cancelTimer);
+        cancelTimer = undefined;
+        const job = running;
+        running = undefined;
+        for (const [id, line] of lines) cache.remember(id, line);
+        const best = cache.record(job.id, result);
+        if (analyst !== job) {
+          // The old depth finished before cancellation. A queued search
+          // can now start with its results, or skip an already solved board.
+          if (analyst) {
+            analyst = undefined;
+            updateEvaluation();
+          }
+          return;
+        }
+        analysis = best;
+        if (best.mate) stopAnalysis();
+        displayEvaluation();
+        requestDepth();
+      };
+      worker.onerror = worker.onmessageerror = event => {
+        if (event.target === worker) failAnalysis();
+      };
+    }
+    running = analyst;
+    worker.postMessage(analyst.request);
+    analyst.request = {}; // Continue the same generator on subsequent depths.
+  } catch { failAnalysis(); }
+}
+function failAnalysis() {
+  clearTimeout(cancelTimer);
+  worker?.terminate();
+  worker = running = cancelTimer = analyst = undefined;
+  displayEvaluation();
 }
 let recommended;
 function displayMove() {
@@ -349,49 +409,37 @@ function updateEvaluation() {
   const enabled = (showEval || showMove) && book;
   const active = enabled && humanTurn() && !busy && !winner(state) && !document.hidden;
   if (!active || analyzedState !== state) stopAnalysis();
-  if (analyzedState !== state) {
+  const id = analysisKey(state, second);
+  const changed = analyzedState !== state;
+  if (changed) {
     analyzedState = state;
-    analysis = undefined;
+    analysis = cache.read(id);
   }
   if (!enabled) return displayMove();
-  const mate = openingMate(state, second);
-  let proof;
-  if (mate) analysis = { mate, move: openingMove(state) };
-  else if (!analysis || (active && !analyst && !analysis.mate)) {
-    proof = positionProof(state, book);
-    const bound = signedBound(state, second, proof);
-    const move = proof?.move;
-    analysis = Math.abs(bound) === 1 ? { mate: bound, move } : mergeAnalysis(analysis, { bound, move });
+  if (changed || !analysis || (active && !analyst && !analysis.mate)) {
+    analysis = cache.record(id, resumeAnalysis(state, second, book, cache.read(id)));
   }
-  if (showMove && active && analysis.move == null) analysis.move = quickMove(state);
+  if (showMove && active && analysis.move == null && !analysis.bound) {
+    analysis = { ...analysis, move: quickMove(state) };
+  }
   if (active && !analyst && !analysis.mate) {
-    try {
-      const worker = new Worker(new URL('./analysis-worker.mjs', import.meta.url), { type: 'module' });
-      analyst = worker;
-      worker.onmessage = ({ data }) => {
-        if (analyst !== worker) return;
-        const next = mergeAnalysis(analysis, data);
-        if (next === analysis) return;
-        analysis = next;
-        if (data.mate) stopAnalysis();
-        displayEvaluation();
-      };
-      worker.onerror = worker.onmessageerror = () => {
-        if (analyst !== worker) return;
-        stopAnalysis();
-        displayEvaluation();
-      };
-      // Short proofs finish before the first strategy refinement pass.
-      worker.postMessage({ state, second, proof, book: proof?.rank > 7 ? book : undefined });
-    } catch { stopAnalysis(); } // The static evaluation still works without workers.
+    const proof = searchProof(state, second, analysis);
+    const request = {
+      state, second, proof, incremental: true, after: analysis.depth,
+      book: proof?.rank > 7 ? book : undefined
+    };
+    analyst = { id, request };
+    requestDepth();
 
     // Extra certificates can arrive after several completed depths. Restart
-    // only for a shorter guarantee or a newly proved winner on this board.
+    // for a better guarantee or a missing move that achieves this one.
     const current = state;
     function refresh(loaded) {
       if (!loaded || state !== current || !(showEval || showMove) || analysis?.mate) return;
-      const bound = signedBound(state, second, positionProof(state, book));
-      if (!bound || Math.abs(bound) >= Math.abs(analysis?.bound ?? Infinity)) return;
+      const proof = positionProof(state, book);
+      const bound = signedBound(state, second, proof);
+      const fillsMove = bound === analysis?.bound && proof?.move != null && analysis?.move == null;
+      if (!bound || (!fillsMove && Math.abs(bound) >= Math.abs(analysis?.bound ?? Infinity))) return;
       stopAnalysis();
       updateEvaluation();
     }
@@ -400,8 +448,11 @@ function updateEvaluation() {
   }
   displayEvaluation();
 }
-document.addEventListener('visibilitychange', updateEvaluation);
-window.addEventListener('pagehide', stopAnalysis);
+document.addEventListener('visibilitychange', () => {
+  updateEvaluation();
+  if (document.hidden) saveAnalysis();
+});
+window.addEventListener('pagehide', () => { stopAnalysis(); saveAnalysis(); });
 window.addEventListener('pageshow', updateEvaluation);
 $('eval-toggle').addEventListener('click', () => {
   showEval = !showEval;
