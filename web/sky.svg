@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="none">
+  <defs>
+    <path id="cloud" d="M0 78c1-13 16-19 28-16 0-26 22-42 47-36C92-14 155-8 159 43q37-7 42 19c26-4 36 5 37 16Z"/>
+    <path id="star" d="M0-22C4-5 6-4 18 0 6 3 4 5 0 22-3 5-6 4-18 0-5-4-4-6 0-22"/>
+    <pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="2.4" fill="white"/>
+    </pattern>
+    <radialGradient id="fade">
+      <stop offset=".42" stop-color="white" stop-opacity="0"/>
+      <stop offset="1" stop-color="white"/>
+    </radialGradient>
+    <mask id="edges"><rect x="-45%" y="-5%" width="190%" height="110%" fill="url(#fade)"/></mask>
+  </defs>
+  <g fill="#fff">
+    <rect width="1440" height="900" fill="url(#dots)" opacity=".25" mask="url(#edges)"/>
+    <g opacity=".45">
+      <use href="#cloud" transform="translate(-95 144) scale(1.22 .97)"/>
+      <use href="#cloud" transform="translate(277 98) scale(.48 .43)"/>
+      <use href="#cloud" transform="translate(1245 102) scale(1.42 1.22)"/>
+      <use href="#cloud" transform="translate(1005 224) scale(.53 .46)"/>
+      <path d="M8 234h125a5 5 0 0 1 0 10H8a5 5 0 0 1 0-10ZM1272 209h94a4 4 0 0 1 0 8h-94a4 4 0 0 1 0-8ZM1379 209h16a4 4 0 0 1 0 8h-16a4 4 0 0 1 0-8Z"/>
+    </g>
+    <use href="#star" transform="translate(240 233) scale(.8)"/>
+    <use href="#star" transform="translate(221 246) scale(.35)"/>
+    <use href="#star" transform="translate(442 325) scale(.52)"/>
+    <use href="#star" transform="translate(1073 111) scale(.69)"/>
+    <use href="#star" transform="translate(1092 91) scale(.34)"/>
+    <use href="#star" transform="translate(1320 299) scale(.68)"/>
+    <use href="#star" transform="translate(107 555) scale(.6)"/>
+    <use href="#star" transform="translate(386 647) scale(.72)"/>
+    <use href="#star" transform="translate(1168 623) scale(.88)"/>
+    <use href="#star" transform="translate(1190 631) scale(.36)"/>
+    <use href="#star" transform="translate(1027 527) scale(.49)"/>
+    <path fill-opacity=".42" d="M0 550q66-7 79 76 80-19 103 53 80-30 120 34 106-21 118 43 140-15 180 101h218q39-93 125-79 44-70 114-57 18-52 97-44 26-52 111-39 51-85 125-56 19-30 50-31v349H0Z"/>
+    <path fill="#f7fdff" d="M0 642q98-11 120 75 74-31 125 42 72-22 115 33 103-13 140 53 115-8 168 55h293q24-75 98-79 29-74 109-53 57-80 127-55 35-82 145-77v264H0Z"/>
+    <path fill="#d2ebff" d="M0 703q18 45 95 37 12 42 100 35 9 48 119 49 41 60 142 55l20 21H0Zm1440-9q-53 58-122 45-12 65-115 59-35 68-122 71l-24 31h383Z"/>
+    <path d="M0 807q49-52 139 0 45-4 84 40 91-11 118 53H0Zm1440-36q-66-4-83 42-84-11-106 49-40-10-90 38h279Z"/>
+  </g>
+</svg>

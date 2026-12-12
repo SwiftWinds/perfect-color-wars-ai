@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 176" fill="none" stroke="#16274c" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="blue" x2=".3" y2="1">
+      <stop stop-color="#66eeff"/><stop offset=".6" stop-color="#15bcff"/><stop offset="1" stop-color="#1684ff"/>
+    </linearGradient>
+  </defs>
+  <!-- The ends of the headband trail behind the player. -->
+  <path fill="#e7f5ff" d="M62 67C39 55 43 36 6 38l9 11-9 9c16-2 32 21 56 9Z"/>
+  <path fill="#fffdf6" d="M60 61C39 64 38 81 9 79l12 10-6 12C39 102 45 88 60 61Z"/>
+  <path fill="#aecbeb" stroke="none" d="M49 63C34 64 32 49 15 48c11 5 21 19 34 15ZM51 71c-12 7-14 22-31 25l3-7c9 1 15-10 28-18Z"/>
+  <g transform="rotate(-7 114 91)">
+    <circle cx="114" cy="91" r="72" fill="url(#blue)"/>
+    <path fill="#0d79f2" stroke="none" d="M47 106c22 46 98 58 134 0-11 62-109 83-134 0Z"/>
+    <path d="M74 39q12-10 28-11m10-1h4" stroke="#d8fcff" stroke-width="7"/>
+    <path fill="#fffdf6" d="M43 56Q90 32 179 48q7 9 9 23C144 60 81 62 40 82q-3-11 3-26Z"/>
+    <path fill="#cedeef" stroke="none" d="M45 58 66 51q-9 8-11 22l-13 5q-1-9 3-20Z"/>
+    <path stroke="#187ef1" stroke-width="6" stroke-linecap="butt" d="M42 68C91 47 151 53 182 58"/>
+    <g fill="#152548" stroke-width="2">
+      <ellipse cx="107" cy="95" rx="8" ry="13"/>
+      <ellipse cx="161" cy="94" rx="7" ry="12"/>
+    </g>
+    <path stroke-width="7" d="m92 77 22 8m37-1 16-8"/>
+    <path d="M112 90v2m51-3v2" stroke="white" stroke-width="4"/>
+    <path d="M85 110h9m72-2h7" stroke="#ff9b9f" stroke-width="7"/>
+    <path fill="white" stroke-width="4.5" d="M115 115q16 4 32-2-3 15-14 15-10 0-18-13Z"/>
+  </g>
+  <!-- Little boxing-glove fists -->
+  <path fill="#097bec" d="M76 140q-13 22-32 4l-1-19 26-7Z"/>
+  <path fill="url(#blue)" d="M32 136c-12-14 0-39 13-37q10-5 19 4c8 1 12 7 11 15 12 7 8 21-4 26-14 6-30 3-39-8Z"/>
+  <path stroke-width="4" d="M75 118c-15-7-19 5-12 10m-3-23-3 6m-12-7-3 5"/>
+  <path stroke="#c1faff" d="m36 119 2-4"/>
+  <path fill="url(#blue)" d="M171 141q-7-16 2-26c0-8 6-14 15-14q10-7 17 3c11 2 15 20 9 31q-14 26-43 6Z"/>
+  <path stroke-width="4" d="M174 116c13-6 21 4 13 12m2-23 2 5m11-4 2 5"/>
+  <path stroke="#d9fbff" d="m179 110 2-2"/>
+</svg>
