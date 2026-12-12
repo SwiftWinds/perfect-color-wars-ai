@@ -54,7 +54,8 @@ button:disabled, button[aria-disabled=true] { cursor: default }
   --sides: max(env(safe-area-inset-left), env(safe-area-inset-right));
   --height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   --width: calc(100vw - 2 * var(--sides));
-  --board-size: min(56vw, 562px, max(238px, var(--height) - 18svh - 164px));
+  --meter-space: 0px;
+  --board-size: min(56vw, 562px, max(238px, var(--height) - 18svh - 178px - var(--meter-space)));
   --sky: #82d4ff;
   position: relative;
   isolation: isolate;
@@ -72,16 +73,56 @@ button:disabled, button[aria-disabled=true] { cursor: default }
   transition: background-color .4s ease;
 }
 .game-shell.ai-turn { --sky: #ffabb3 }
+.game-shell:has(#evaluation:not([hidden])) { --meter-space: 44px }
 header { text-align: center; align-self: end }
+#order {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: clamp(7px, 1.3svh, 14px);
+  border-radius: 24px;
+  background: var(--ink);
+  padding: 3px;
+  gap: 2px;
+  box-shadow: 0 3px var(--ink), 0 6px #133e811a;
+}
+#order button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .48em;
+  min-height: 42px;
+  padding: 0 1em 2px;
+  border-radius: 20px;
+  background: #fffefa;
+  box-shadow: inset 0 -4px #cfdbeb;
+  font: 1000 clamp(15px, 2.1svh, 18px)/1 Nunito, sans-serif;
+  white-space: nowrap;
+}
+#order button[aria-pressed=true] { cursor: default; background: #ffda53; box-shadow: inset 0 -4px #f6a833 }
+#order button[aria-pressed=true]::before {
+  content: "";
+  width: .56em;
+  height: .29em;
+  border: solid currentColor;
+  border-width: 0 0 3px 3px;
+  transform: translateY(-.1em) rotate(-45deg);
+}
+@media (hover:hover) {
+  #order button[aria-pressed=false]:hover { background: #e2f5ff }
+}
+#order button:focus-visible { outline: 3px solid #1157be; outline-offset: -4px }
+.other-mode { min-height: 44px; margin-top: 10px; font-weight: 950; text-decoration: underline; text-underline-offset: 3px }
 h1 img { display: block; margin: auto; width: min(46vw, 54svh, 490px); height: auto }
-header p { margin-top: .55em; font-size: clamp(15px, 2svh, 18px); font-weight: 850 }
 .utilities {
   position: absolute;
   top: calc(env(safe-area-inset-top) + clamp(16px, 3vw, 38px));
   width: calc(var(--width) - clamp(36px, 6vw, 96px));
   display: flex;
   justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
 }
+.utilities button { pointer-events: auto }
 .controls { display: flex; align-items: center; gap: 12px }
 .key {
   --shadow: #cbd9ed;
@@ -101,12 +142,65 @@ header p { margin-top: .55em; font-size: clamp(15px, 2svh, 18px); font-weight: 8
   transition: transform .14s, box-shadow .14s, background-color .14s;
 }
 .utilities .key { min-height: 46px; border-radius: 30px; font-size: 16px }
-#best { gap: .35em; font-variant-numeric: tabular-nums }
+#best { margin-right: auto; gap: .35em; font-variant-numeric: tabular-nums }
 #best .icon { width: 24px; height: 24px }
+#eval-toggle { padding-inline: .85em }
+.switch {
+  width: 32px;
+  height: 19px;
+  border-radius: 20px;
+  padding: 3px;
+  background: #607393;
+}
+.switch::after {
+  content: "";
+  display: block;
+  width: 13px;
+  height: 13px;
+  background: white;
+  border-radius: 50%;
+  transition: transform .16s;
+}
+#eval-toggle[aria-pressed=true] .switch { background: #1069d3 }
+#eval-toggle[aria-pressed=true] .switch::after { transform: translateX(13px) }
+#evaluation { width: var(--board-size); margin: 0 auto 8px }
+.eval-labels {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  font-weight: 1000;
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+.eval-labels span:last-child { text-align: right }
+#eval-label { font-weight: 850 }
+#eval-bar {
+  height: 13px;
+  border: 2px solid var(--ink);
+  background: var(--red);
+  border-radius: 12px;
+  position: relative;
+  overflow: hidden;
+}
+#eval-bar::before {
+  content: "";
+  display: block;
+  width: var(--share);
+  height: 100%;
+  background: var(--blue);
+  transition: width .26s ease;
+}
+#eval-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 calc(50% - 1px);
+  background: var(--ink);
+}
 #sound { width: 49px; padding-inline: 0 }
 #sound[aria-pressed=true] .sound-muted, #sound[aria-pressed=false] .sound-waves { display: none }
 #restart, .primary { background: #ffda53; --shadow: #f6a833 }
 .key:disabled { opacity: .52 }
+.key[hidden] { display: none }
 @media (hover:hover) {
   .key:enabled:hover { transform: translateY(-2px); --lift: 5px; background-color: #f0f8ff }
   #restart:hover, .primary:hover { background: #ffe578 }
@@ -226,7 +320,7 @@ header p { margin-top: .55em; font-size: clamp(15px, 2svh, 18px); font-weight: 8
 .board-wrap {
   position: relative;
   width: var(--board-size);
-  aspect-ratio: 1;
+  height: var(--board-size);
   padding: calc(var(--board-size) * .022);
   border-radius: 6%;
   background: #1b325a;
@@ -367,8 +461,7 @@ dialog a {
 .steps b { display: block; font: 400 21px/1.25 var(--display); margin-bottom: 3px }
 .steps .orb, .steps .burst { position: relative; width: 46px; height: 46px; flex: none; margin: 0 }
 #confirm { max-width: 376px }
-#order { background: transparent; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0 6px; text-decoration: underline; text-underline-offset: 3px }
-#confirm form { display: flex; flex-direction: column; gap: 10px; justify-content: center }
+#confirm form { display: flex; flex-direction: column; gap: 10px; justify-content: center; margin-top: 16px }
 #confirm .key { flex: 1; padding-inline: 8px; font-size: 16px }
 #scores-title { display: flex; justify-content: center; align-items: center; gap: .35em; margin-bottom: 16px }
 #summary:not([hidden]) + h2 { font-size: 22px; margin: 18px 0 10px }
@@ -398,7 +491,13 @@ dialog a {
 @keyframes pop { from { transform: scale(.72); opacity: 0 } }
 
 @media (min-height: 980px) and (min-width: 850px) {
-  .game-shell { --board-size: min(56vw, calc(var(--height) - 340px), 680px) }
+  .game-shell { --board-size: min(56vw, calc(var(--height) - 352px - var(--meter-space)), 680px) }
+}
+@media (min-aspect-ratio: 4/5) and (min-width: 741px) and (max-width: 1180px) {
+  #help span { display: none }
+  #help { padding: 0 0 3px; width: 46px }
+  .utilities { gap: 6px }
+  #eval-toggle { padding-inline: 6px; font-size: 14px }
 }
 @media (max-width: 880px) {
   .utilities .key { font-size: 15px; padding-inline: 12px }
@@ -409,7 +508,7 @@ dialog a {
 }
 @media (max-width: 740px), (max-aspect-ratio: 4/5) {
   .game-shell {
-    --board-size: min(calc(var(--width) - 28px), max(244px, var(--height) - 273px - 16svh), 580px);
+    --board-size: min(calc(var(--width) - 28px), max(190px, var(--height) - 308px - 16svh - var(--meter-space)), 580px);
     height: 100svh;
     --gap: clamp(10px, 2svh, 23px);
     grid-template-rows: 44px 1fr auto var(--board-size) auto 1fr;
@@ -423,11 +522,13 @@ dialog a {
     grid-row: 1;
     position: static;
     width: calc(100% - 30px);
+    gap: 5px;
   }
+  #best { margin-right: 0 }
   .utilities .key { min-height: 44px; font-size: 14px }
+  #order button { font-size: clamp(15px, 4.2vw, 18px) }
   header { align-self: center }
   h1 img { width: min(80vw, 44svh, 410px) }
-  header p { font-size: clamp(13px, 3.6vw, 17px); margin-top: 6px }
   .scores {
     position: relative;
     top: auto;
@@ -462,11 +563,19 @@ dialog a {
   }
 }
 @media (max-width: 740px) and (max-height: 740px) {
-  .game-shell { --gap: 9px; --board-size: min(calc(var(--width) - 24px), max(244px, var(--height) - 264px - 8svh)) }
+  .game-shell { --gap: 9px; --board-size: min(calc(var(--width) - 24px), max(174px, var(--height) - 282px - 8svh - var(--meter-space))) }
   .controls { margin-top: 0 }
   h1 img { width: min(66vw, 38svh) }
-  header p { font-size: 13px; margin-top: 2px }
+  #order { margin-top: 6px }
+  #order button { min-height: 38px }
   .score .tab { height: 42px }
+}
+@media (max-width: 405px) {
+  .utilities .key, #eval-toggle { padding-inline: 8px; gap: 5px }
+}
+@media (max-width: 355px) {
+  #help span { display: none }
+  #help { width: 44px }
 }
 @media (max-width: 380px) {
   .score img { width: min(17vw, 66px); left: 1vw }
@@ -482,11 +591,13 @@ dialog a {
 }
 
 @media (max-height: 550px) and (max-aspect-ratio: 11/10), (max-height: 550px) and (max-width: 479px) {
-  header { display: none }
+  h1 { display: none }
+  #order { margin-top: 0 }
+  #order button { min-height: 34px; font-size: 14px }
   .game-shell {
     --gap: 7px;
-    --board-size: min(calc(var(--width) - 24px), max(170px, var(--height) - 227px));
-    grid-template-rows: 44px auto var(--board-size) auto auto;
+    --board-size: min(calc(var(--width) - 24px), max(150px, var(--height) - 268px - var(--meter-space)));
+    grid-template-rows: 44px auto auto var(--board-size) auto auto;
     padding-block: calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-bottom) + 10px);
   }
 }
@@ -496,7 +607,7 @@ dialog a {
   .game-shell {
     --side-min: clamp(134px, 22vw, 170px);
     height: auto;
-    --board-size: min(calc(var(--height) - 62px - 10svh), calc(var(--width) - 2 * var(--side-min)));
+    --board-size: min(calc(var(--height) - 104px - var(--meter-space)), calc(var(--width) - 2 * var(--side-min)));
     --wing: calc((var(--width) - var(--board-size)) / 2);
     grid-template-rows: auto var(--board-size) auto;
     grid-template-columns: 100%;
@@ -507,18 +618,28 @@ dialog a {
     background-size: 100% 100%;
   }
   header { display: block }
-  header p { display: none }
-  h1 img { width: min(55svh, 36vw) }
+  h1 { display: none }
+  #order { margin-top: 0 }
+  #order button { min-height: 36px; padding-inline: .8em; font-size: 14px }
+  #best { margin: 0 }
+  #help span { display: none }
+  #help { padding-inline: 0; width: 44px }
+  #eval-toggle { padding-inline: 7px }
+  #eval-toggle .switch { display: none }
+  #eval-toggle[aria-pressed=true] { background: #ffda53; --shadow: #f6a833 }
   .utilities {
     position: absolute;
     grid-row: auto;
     width: var(--width);
     top: calc(env(safe-area-inset-top) + 4svh);
     display: grid;
-    grid-template-columns: var(--wing) var(--wing);
+    grid-template-columns: var(--wing) 1fr auto auto;
+    gap: 5px;
+    padding-right: calc(var(--wing) * .5 - 59px);
     justify-items: center;
     justify-content: space-between;
   }
+  #eval-toggle { grid-column: 3 }
   .utilities .key, .controls .key { font-size: 14px; padding-inline: 11px; min-height: 44px; gap: 5px }
   .scores {
     --tab-width: min(84%, 230px);
@@ -542,15 +663,22 @@ dialog a {
   #restart { right: calc(var(--sides) + var(--wing) * .5 - 60px); width: 120px }
 }
 @media (min-width: 480px) and (max-width: 660px) and (max-height: 600px) and (min-aspect-ratio: 11/10) {
+  #order button { min-height: 36px; padding-inline: .4em; font-size: 13px }
   .utilities .key, .controls .key { padding-inline: 6px; gap: 3px; font-size: 13px }
   #undo { right: calc(var(--sides) + var(--board-size) + var(--wing) * 1.5 - 11px) }
   #sound { left: calc(var(--sides) + var(--wing) * .5 + 18px) }
 }
 @media (max-height: 365px) and (min-width: 480px) and (min-aspect-ratio: 11/10) {
-  .game-shell { --board-size: min(calc(var(--height) - 52px), calc(var(--width) - 2 * var(--side-min))); grid-template-rows: var(--board-size) auto }
-  header { display: none }
+  .game-shell { gap: 6px; --board-size: min(calc(var(--height) - 90px - var(--meter-space)), calc(var(--width) - 2 * var(--side-min))) }
+  #order button { min-height: 32px; padding-inline: .4em; font-size: 13px }
   .utilities { top: calc(env(safe-area-inset-top) + 5px) }
   .controls .key { bottom: calc(env(safe-area-inset-bottom) + 10px) }
+}
+@media (max-height: 600px) {
+  #evaluation { min-width: 180px; margin-bottom: 4px }
+  .eval-labels { font-size: 12px }
+  #eval-bar { height: 10px }
+  .game-shell:has(#evaluation:not([hidden])) { --meter-space: 33px }
 }
 @media (max-height: 700px) {
   #leaderboard { max-height: 126px }
@@ -578,6 +706,7 @@ dialog a {
   #summary p { font-size: 14px; margin: 4px 0 10px }
   #summary:not([hidden]) + h2 { font-size: 19px; margin: 0 28px 8px 0 }
   #summary:not([hidden]) ~ #play-again { grid-area: 3 / 1 }
+  #summary:not([hidden]) ~ #try-second { grid-area: 4 / 1 / auto / -1; margin-top: 0 }
   #summary:not([hidden]) ~ .device-note { grid-area: 3 / 2; margin: 8px 0 0; font-size: 12px }
   #leaderboard:empty { display: none }
 }

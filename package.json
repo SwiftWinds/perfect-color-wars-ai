@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/web-proof.mjs && node tests/web-records.mjs",
+    "test": "node tests/web-proof.mjs && node tests/web-records.mjs && node tests/web-evaluation.mjs && node tests/web-timed.mjs",
     "build": "node scripts/build-web.mjs",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm test && npm run build && wrangler deploy"

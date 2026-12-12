@@ -8,9 +8,11 @@ When the AI plays second it follows a verified winning strategy, without heurist
 
 Play at **[colorwars.mateowang.dev](https://colorwars.mateowang.dev)**
 
-Choose **New game → Play second** to take the winning side. You stay blue and the red AI opens in the center. The AI plays for the best possible outcome in either seat. It takes a forced win if one exists and preserves a draw if it cannot win. If every move loses, it can choose any of them. The guarantee concerns the result of the game. It does not promise the fastest win or the longest survival
+You play second by default. You’re blue and the red AI opens in the center. You can force a win with perfect play. Use **Play first** above the board to go for a survival record against the verified second-player AI. Switch back with **Play second**. Changing sides during a round asks before starting over
 
-**Some first-player moves can take a very long time.** In particular, if you place your piece in the middle of an edge and then burst it, the AI needs a live proof. The counter shows how many positions it has checked. There is no time limit or guarantee that a particular device will finish. Undo, New game and switching sides all cancel the search. Only games where you go first count toward survival records
+When the AI opens, it has **1.5 seconds of thinking time per move**. It takes a proven move when available. If the search runs out of time, it plays a legal estimate that may be suboptimal. Animations add time separately. Undo, New game and switching sides cancel pending searches. Reloading restores the moves actually played
+
+**Eval bar** is off by default and remembers your choice in this browser. Blue is your advantage and red is the AI’s. A full bar marks a proven win with correct play or an actual win. Other readings are labeled estimates based on tile ownership, dots and neighboring squares. They are not win probabilities
 
 The website lives in `web/` and uses the verified strategies in `proofs/`. No AI API or backend is required. The browser handles the game and animation locally
 
@@ -51,13 +53,15 @@ This is a solved starting game and a complete winning policy for player 2. It is
 
 ## When the website plays first
 
-The red AI opens in the center. Player two still has a forced win, but a human can deviate at any turn. The website uses three ways to choose an optimal move
+The red AI opens in the center. Player two still has a forced win, but a human can deviate at any turn. The website tries three ways to prove an optimal move within the time limit
 
 1. Look up a verified win or loss under all eight board symmetries. When multiple winning certificates match, following the smallest remaining bound keeps the proof decreasing
 2. Eliminate moves that give the opponent a certified win. A sole remaining option is optimal regardless of its value. During the opening, two different move orders can also lead to the same position. For every human reply to a candidate move, the AI checks whether it can force a win or match every unrefuted continuation of an alternative against some human reply. That proves the candidate is at least as good as the alternative
 3. Run `web/exact.mjs` in a worker. Proof-number search uses estimates only to choose what to explore. A terminal elimination proves a loss for the next player. One losing child proves a win, and a loss requires a winning child for every move. Unfinished searches cannot certify anything. The worker passes the remaining win bound forward to prevent choosing a new, longer proof every turn
 
-The worker also advances a complete minimax search over paths with no repeated position. Infinite play counts as a draw. A player who can force a win can always decrease the number of plies required, so no forced win needs to revisit a position. Only repetitions on the current path count as draws. A depth cutoff causes another pass. The search is exact given sufficient time and memory. There is no heuristic move on timeout
+The worker also advances a complete minimax search over paths with no repeated position. Infinite play counts as a draw. A player who can force a win can always decrease the number of plies required, so no forced win needs to revisit a position. Only repetitions on the current path count as draws. A depth cutoff causes another pass. The solver remains exact given sufficient time and memory
+
+The browser policy in `web/timed.mjs` enforces one deadline across the optional proof download and the worker. At the deadline or on worker failure it stops the search and uses the fallback from `web/evaluation.mjs`. That compares moves against the strongest immediate reply, favoring terminal wins and known proofs over estimated board strength. An estimated move clears the previous win bound. The second-player policy uses only its complete verified book
 
 In each additional proof, `start` is a row-major move history using `a` through `y`. `win` reports whether the side to move can force victory. `choices` contains one letter per newly visited winning position in depth-first order. The checker reconstructs every reply to each winning move, rejects cycles and verifies all terminal outcomes. The browser downloads the resulting index only for diagonal or middle-of-edge placements
 

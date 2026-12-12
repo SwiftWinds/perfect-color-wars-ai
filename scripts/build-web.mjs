@@ -14,7 +14,7 @@ await writeFile('dist/lines.bin', lines);
 // new UI with an old search routine, worker or certificate.
 const versions = new Map([['lines.bin', createHash('sha256').update(lines).digest('hex').slice(0, 16)]]);
 for (const asset of ['style.css', 'book.json', 'first.json', 'game.mjs', 'records.mjs',
-  'first.mjs', 'exact.mjs', 'worker.mjs', 'app.mjs', 'index.html']) {
+  'first.mjs', 'exact.mjs', 'worker.mjs', 'evaluation.mjs', 'timed.mjs', 'app.mjs', 'index.html']) {
   const path = 'dist/' + asset;
   let contents = await readFile(path, 'utf8');
   if (/\.(mjs|html)$/.test(asset)) {
